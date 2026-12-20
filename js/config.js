@@ -2,15 +2,15 @@
    FIREBASE diisi dari Firebase Console → Project settings → Your apps → Web app.
    Selama masih berisi "PASTE", aplikasi otomatis memakai Mode Demo (localStorage). */
 window.TD_CONFIG = {
-  VERSION: '2.0.0',
+  VERSION: '2.0.1',
   UPDATE_URL: '',
   FIREBASE: {
-    apiKey: 'PASTE_API_KEY',
-    authDomain: 'PASTE.firebaseapp.com',
-    projectId: 'PASTE_PROJECT_ID',
-    storageBucket: 'PASTE.appspot.com',
-    messagingSenderId: 'PASTE_SENDER_ID',
-    appId: 'PASTE_APP_ID'
+      "apiKey": "AIzaSyD9HpMYndcgXBtP0C2vI_wdApw69lely1U",
+      "authDomain": "tamadien.firebaseapp.com",
+      "projectId": "tamadien",
+      "storageBucket": "tamadien.firebasestorage.app",
+      "messagingSenderId": "253892087586",
+      "appId": "1:253892087586:web:ab306ffd7463d711f75f7b"
   }
 };
 
