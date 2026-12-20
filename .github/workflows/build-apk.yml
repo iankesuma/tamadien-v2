@@ -152,7 +152,7 @@ jobs:
           if [ -n "$APKSIGNER" ]; then
             for apk in out/*.apk; do
               echo "--- signature $apk"
-              CERTS=$("$APKSIGNER" verify --print-certs "$apk")
+              CERTS=$("$APKSIGNER" verify --print-certs "$apk" 2>&1) || { echo "$CERTS"; echo "apksigner verify gagal untuk $apk"; exit 1; }
               echo "$CERTS" | grep -E "Signer #1 certificate DN|Verified using v[0-9]" | head -6
               if [ "$apk" = "out/Tamadien-${VERSION}-release.apk" ]; then
                 echo "$CERTS" | grep -q "CN=Android Debug" && { echo "release APK ditandatangani debug key — bukan untuk Play"; exit 1; }
