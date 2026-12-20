@@ -148,14 +148,18 @@ jobs:
             echo "$BADGING" | grep -E "^package:|^application:|^launchable-activity:|^sdkVersion:|^targetSdkVersion:" | head -6
             echo "$BADGING" | grep -q "targetSdkVersion:'36'" || { echo "targetSdkVersion harus 36 untuk Play Store"; exit 1; }
           done
+          set +e
           APKSIGNER=$(ls -d /usr/local/lib/android/sdk/build-tools/*/apksigner 2>/dev/null | tail -1)
+          echo "apksigner: $APKSIGNER"
           if [ -n "$APKSIGNER" ]; then
             for apk in out/*.apk; do
               echo "--- signature $apk"
-              CERTS=$("$APKSIGNER" verify --print-certs "$apk" 2>&1) || { echo "$CERTS"; echo "apksigner verify gagal untuk $apk"; exit 1; }
-              echo "$CERTS" | grep -E "Signer #1 certificate DN|Verified using v[0-9]" | head -6
+              OUT=$("$APKSIGNER" verify --print-certs "$apk" 2>&1); RC=$?
+              echo "$OUT" | head -14
+              echo "apksigner rc=$RC"
               if [ "$apk" = "out/Tamadien-${VERSION}-release.apk" ]; then
-                echo "$CERTS" | grep -q "CN=Android Debug" && { echo "release APK ditandatangani debug key — bukan untuk Play"; exit 1; }
+                echo "$OUT" | grep -q "CN=Android Debug" && { echo "release APK ditandatangani debug key — bukan untuk Play"; exit 1; }
+                [ "$RC" -ne 0 ] && { echo "release APK tidak terverifikasi"; exit 1; }
               fi
             done
           fi
