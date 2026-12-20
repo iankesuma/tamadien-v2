@@ -89,9 +89,9 @@
        Jadi: tulis families/{uid} dulu (commit), baru batch tasks terpisah. */
     function seedTasks(fid) {
       var batch = db.batch();
-      window.TD_TASKS.SEED.forEach(function (t) {
+      window.TD_TASKS.SEED.forEach(function (t, i) {
         batch.set(db.collection('families/' + fid + '/tasks').doc(), {
-          title: t.title, category: t.category, points: t.points,
+          title: t.title, category: t.category, points: t.points, order: i,
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
       });

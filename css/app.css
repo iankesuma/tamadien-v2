@@ -366,3 +366,123 @@ a { color: var(--green-d); }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* ================= SFX + animasi kegiatan penting (v2.0.3) ================= */
+.xpbar i { transition: width .7s cubic-bezier(.22,.8,.24,1); }
+
+/* tombol lapor ditekan */
+.btn:active { transform: scale(.95); }
+
+/* kartu kegiatan berkedip saat laporan baru terkirim */
+@keyframes cardFlash {
+  0% { box-shadow: 0 0 0 0 rgba(46,158,107,.55); background: #EAF8F0; }
+  40% { box-shadow: 0 0 0 8px rgba(46,158,107,.18); background: #E3F6EC; }
+  100% { box-shadow: 0 0 0 0 rgba(46,158,107,0); background: #fff; }
+}
+.task-card.flash { animation: cardFlash 1.1s ease; border-color: #8FD3AE; }
+.task-card.flash .pill-wait { animation: pillPop .5s ease .15s both; }
+
+/* pil status muncul dengan pop */
+@keyframes pillPop {
+  0% { transform: scale(.4); opacity: 0; }
+  60% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pill { animation: pillPop .28s ease both; }
+.pill-wait { animation: pillPop .28s ease both, waitPulse 1.8s ease-in-out .4s infinite; }
+@keyframes waitPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(242,169,59,.45); }
+  50% { box-shadow: 0 0 0 4px rgba(242,169,59,0); }
+}
+.pill-ok { animation: pillPop .35s ease both; }
+
+/* chip poin atas: pop + kilau saat poin naik */
+@keyframes coinPop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.18) rotate(-2deg); background: #FFE08A; }
+  70% { transform: scale(.96); }
+  100% { transform: scale(1); }
+}
+.tb-chip.coin-pop { animation: coinPop .65s ease; }
+
+/* hewan melompat gembira */
+@keyframes petJump {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-14px) scale(1.06, .95); }
+  50% { transform: translateY(0) scale(.97, 1.04); }
+  72% { transform: translateY(-7px) scale(1.02, .99); }
+  100% { transform: translateY(0) scale(1); }
+}
+.pet-frame.jump { animation: petJump .75s cubic-bezier(.3,.7,.4,1); }
+.celebrate-pet.jump { animation: petJump .8s cubic-bezier(.3,.7,.4,1); }
+
+/* kartu laporan baru masuk (orang tua) */
+.rep-pending { animation: cardIn .35s ease both; }
+@keyframes cardIn {
+  0% { transform: translateY(-8px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+/* overlay evolusi hewan */
+.evolve {
+  position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 20px;
+  background: rgba(15, 35, 28, .62); overflow: hidden; animation: fade .2s ease both;
+}
+.evolve-rays {
+  position: absolute; width: 200vmax; height: 200vmax; left: 50%; top: 50%; margin: -100vmax 0 0 -100vmax;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 92, .16) 0deg 12deg, transparent 12deg 24deg);
+  animation: spinRays 14s linear infinite; pointer-events: none;
+}
+@keyframes spinRays { to { transform: rotate(360deg); } }
+.evolve-card {
+  position: relative; z-index: 2; width: 100%; max-width: 340px; background: #fff; border-radius: 26px;
+  padding: 18px 20px 20px; text-align: center; box-shadow: var(--shadow); animation: pop-in .4s cubic-bezier(.2,1.3,.4,1) both;
+}
+.evolve-pet { width: 150px; height: 165px; margin: 0 auto 2px; animation: evolveGrow .9s cubic-bezier(.2,1.4,.4,1) both; }
+.evolve-pet svg { width: 100%; height: 100%; }
+@keyframes evolveGrow {
+  0% { transform: scale(.55) rotate(-6deg); opacity: 0; }
+  55% { transform: scale(1.12) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+.evolve-card h2 { margin: 2px 0 6px; font-size: 21px; }
+.evolve-card p { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; }
+.evolve-pill {
+  display: inline-block; background: var(--amber-l); color: #8A5A12; font-weight: 800; font-size: 12.5px;
+  border-radius: 999px; padding: 6px 12px; margin-bottom: 14px; border: 1.5px solid #F3D9A8;
+}
+.evolve .btn { position: relative; z-index: 2; }
+.evolve-card .btn { width: 100%; }
+
+/* laporan disetujui: kartu perayaan pet ikut melonjak */
+.confetti { z-index: 1; }
+
+
+/* ================= bulk pilih & setujui laporan ================= */
+.bulk-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--card); border: 1.5px solid var(--line); border-radius: 16px;
+  padding: 8px 10px 8px 8px; margin-bottom: 10px; box-shadow: var(--shadow);
+}
+.bulk-all {
+  display: inline-flex; align-items: center; gap: 8px; border: 0; background: none;
+  font-weight: 700; font-size: 13px; color: var(--ink-2); padding: 8px 6px; min-height: 44px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bulk-check {
+  width: 26px; height: 26px; border-radius: 9px; border: 2px solid #BFD9CA; background: #fff;
+  color: transparent; font-weight: 900; font-size: 15px; display: grid; place-items: center;
+  flex: none; padding: 0; line-height: 1; transition: all .15s ease;
+}
+.bulk-check.on { background: var(--green); border-color: var(--green); color: #fff; transform: scale(1.04); }
+.bulk-bar .btn-sm { flex: none; min-height: 42px; }
+.bulk-bar .btn[disabled] { background: var(--bg-2); color: var(--muted); box-shadow: none; opacity: 1; }
+.rep-card.sel { border-color: var(--green); background: #F2FAF5; box-shadow: 0 0 0 2px rgba(46,158,107,.12), var(--shadow); }
+.rep-card .bulk-check { margin-right: 2px; }
+.bulk-kids { margin-bottom: 10px; }
+@media (max-width: 370px) {
+  .bulk-bar { padding-right: 8px; }
+  .bulk-bar .btn-sm { padding: 8px 10px; font-size: 12.5px; }
+  .bulk-all { font-size: 12.5px; }
+}
