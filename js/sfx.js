@@ -121,6 +121,13 @@
       slide(420, 760, 0, 0.09, 'sine', 0.2);
       buzz(12);
     },
+    /* diajak bermain — cicit riang */
+    pet: function () {
+      slide(660, 1180, 0, 0.13, 'sine', 0.2);
+      tone(1320, 0.13, 0.1, 'sine', 0.16);
+      tone(1480, 0.2, 0.12, 'triangle', 0.12);
+      buzz(15);
+    },
     /* menandai kegiatan selesai (centang) */
     check: function () {
       tone(659.25, 0, 0.08, 'sine', 0.16);

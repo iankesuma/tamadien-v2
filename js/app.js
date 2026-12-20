@@ -205,7 +205,7 @@
     var c = childById(session.childId);
     if (!c) return;
     var pts = c.points || 0;
-    var pi = window.TD_PET.phaseIndex(c.xp || 0);
+    var pi = window.TD_PET.phaseIndex(c.animal, c.xp || 0);
     if (lastPhase[session.childId] === undefined) {
       lastPhase[session.childId] = pi;
     } else if (pi > lastPhase[session.childId]) {
@@ -225,7 +225,8 @@
     var c = childById(session.childId);
     if (!c) return;
     var an = window.TD_PET.animal(c.animal);
-    var nm = (window.TD_PET.PHASES[to] || window.TD_PET.phaseOf(c.xp || 0)).name;
+    var phs = window.TD_PET.phasesFor(an);
+    var nm = ((phs[to] && phs[to].name) || window.TD_PET.phaseOf(c.animal, c.xp || 0).name);
     var titles = { 1: 'Telur menetas! 🐣', 2: 'Tumbuh jadi Remaja! ✨', 3: 'Sekarang Dewasa! 👑' };
     var subs = {
       1: 'Telur ' + an.name + ' pecah. Rawat ia dengan kegiatan baik setiap hari!',
@@ -431,7 +432,7 @@
     h += '<section class="hero hero-parent"><div class="hero-row"><div><h2>Anak & Hewan Peliharaan</h2><p>' + data.children.length + ' anak terdaftar</p></div><div class="hero-emoji">🧒</div></div></section>';
     h += '<div class="list">';
     data.children.forEach(function (c) {
-      var info = window.TD_PET.phaseInfo(c.xp || 0);
+      var info = window.TD_PET.phaseInfo(c.animal, c.xp || 0);
       var an = window.TD_PET.animal(c.animal);
       var pend = data.reports.filter(function (r) { return r.childId === c.id && r.status === 'pending'; }).length;
       h += '<article class="card child-card" data-child="' + esc(c.id) + '">' +
@@ -482,15 +483,16 @@
      ============================================================ */
   function htmlChildHome() {
     var c = childById(session.childId) || { name: 'Anak', animal: 'kucing', xp: 0, points: 0 };
-    var info = window.TD_PET.phaseInfo(c.xp || 0);
+    var info = window.TD_PET.phaseInfo(c.animal, c.xp || 0);
     var an = window.TD_PET.animal(c.animal);
     var tr = todayReports(c.id);
     var approvedToday = tr.filter(function (r) { return r.status === 'approved'; });
     var sumToday = approvedToday.reduce(function (a, r) { return a + (r.points || 0); }, 0);
     var h = '<div class="page page-child">';
     h += '<section class="pet-stage pet-' + esc(info.phase.id) + '">' +
-      '<div class="pet-bubble">' + esc(info.phase.hint) + '</div>' +
-      '<div class="pet-frame' + (petJump ? ' jump' : '') + '" data-pet="' + esc(c.animal) + '">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</div>' +
+      '<div class="pet-bubble" id="pet-bubble">' + esc(window.TD_PET.hint(info.phase.id)) + '</div>' +
+      '<button class="pet-frame pet-btn' + (petJump ? ' jump' : '') + '" data-pet="' + esc(c.animal) + '" data-act="pet-pet" aria-label="Ketuk untuk bermain dengan ' + esc(an.name) + '">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</button>' +
+      '<div class="pet-tap-hint">👆 Ketuk hewan untuk bermain</div>' +
       '<div class="pet-meta">' +
         '<div class="pet-name">' + esc(info.phase.name) + ' <small>' + esc(an.name) + '</small></div>' +
         (info.next
@@ -528,14 +530,20 @@
       window.TD_TASKS.CATS.map(function (cat) {
         return '<button class="chip' + (view.cat === cat.id ? ' active' : '') + '" data-cat="' + cat.id + '">' + cat.icon + ' ' + cat.name + '</button>';
       }).join('') + '</div>';
-    var list = sortTasks(data.tasks.filter(function (t) { return view.cat === 'all' || t.category === view.cat; }));
+    var allCat = sortTasks(data.tasks.filter(function (t) { return view.cat === 'all' || t.category === view.cat; }));
+    // kegiatan yang sudah disetujui hari ini pindah ke tab Riwayat
+    var list = allCat.filter(function (t) { var st = statusOfTask(c.id, t.id); return !(st && st.status === 'approved'); });
+    var doneToday = allCat.length - list.length;
+    if (doneToday > 0) {
+      h += '<div class="card done-note"><b>✅ ' + doneToday + ' kegiatan sudah disetujui hari ini</b>' +
+        '<small>Lihat di tab <button class="link-btn" data-tab-go="history">Riwayat</button>.</small></div>';
+    }
     h += '<div class="list">';
     list.forEach(function (t) {
       var st = statusOfTask(c.id, t.id);
       var cat = window.TD_TASKS.cat(t.category);
       var action = '';
-      if (st && st.status === 'approved') action = '<span class="pill pill-ok">✓ Disetujui</span>';
-      else if (st && st.status === 'pending') action = '<span class="pill pill-wait">⏳ Menunggu</span>';
+      if (st && st.status === 'pending') action = '<span class="pill pill-wait">⏳ Menunggu</span>';
       else if (st && st.status === 'rejected') action = '<button class="btn btn-ghost btn-sm" data-report="' + esc(t.id) + '">Lapor ulang</button>';
       else action = '<button class="btn btn-primary btn-sm" data-report="' + esc(t.id) + '">Lapor</button>';
       h += '<div class="card task-card' + (st && st.status === 'approved' ? ' done' : '') + (flashTask && flashTask.id === t.id && (Date.now() - flashTask.at < 1500) ? ' flash' : '') + '">' +
@@ -543,7 +551,7 @@
         '<div class="task-main"><b>' + esc(t.title) + '</b><small>' + cat.name + ' · +' + t.points + ' poin</small></div>' +
         '<div class="task-act">' + action + '</div></div>';
     });
-    if (!list.length) h += '<p class="muted center">Belum ada tugas di kategori ini.</p>';
+    if (!list.length) h += '<div class="empty"><div class="empty-ico">🎉</div><b>' + (doneToday > 0 ? 'Semua kegiatan di sini sudah kamu selesaikan!' : 'Belum ada tugas di kategori ini.') + '</b><p>' + (doneToday > 0 ? 'Laporan yang disetujui orang tua ada di tab Riwayat.' : 'Minta orang tua menambah tugas di aplikasinya.') + '</p></div>';
     h += '</div></div>';
     return h;
   }
@@ -580,7 +588,7 @@
     h += '<div class="card prof-card">';
     if (c) {
       var an = window.TD_PET.animal(c.animal);
-      var info = window.TD_PET.phaseInfo(c.xp || 0);
+      var info = window.TD_PET.phaseInfo(c.animal, c.xp || 0);
       h += '<div class="prof-pet">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</div>';
       h += '<div><b>' + esc(c.name) + '</b><small>' + esc(an.name) + ' · ' + esc(info.phase.name) + ' · ' + (c.xp || 0) + ' XP · ' + (c.points || 0) + ' poin</small></div>';
     } else {
@@ -735,6 +743,12 @@
 
   function bindChildActions(v) {
     $all('[data-act="go-tasks"]', v).forEach(function (b) { b.addEventListener('click', function () { sfx('tap'); view.tab = 'tasks'; render(); }); });
+    $all('[data-act="pet-pet"]', v).forEach(function (b) {
+      b.addEventListener('click', function () { petInteract(b); });
+    });
+    $all('[data-tab-go]', v).forEach(function (b) {
+      b.addEventListener('click', function () { sfx('tap'); view.tab = b.dataset.tabGo; render(); $('#view').scrollTop = 0; });
+    });
     $all('[data-act="logout"]', v).forEach(function (b) { b.addEventListener('click', function () { B.logout(); view.tab = null; }); });
     $all('[data-cat]', v).forEach(function (b) {
       b.addEventListener('click', function () { sfx('tap'); view.cat = b.dataset.cat; render(); });
@@ -773,26 +787,69 @@
   /* ---------- modal: tambah anak ---------- */
   function openAddChild() {
     sfx('pop');
-    var animals = window.TD_PET.ANIMALS;
+    var PET = window.TD_PET;
+    var animals = PET.ANIMALS;
+    var chosen = animals[0].id;
+    var group = 'all';
+    var q = '';
+    function filtered() {
+      return animals.filter(function (a) {
+        if (group !== 'all' && a.group !== group) return false;
+        if (q && a.name.toLowerCase().indexOf(q) < 0) return false;
+        return true;
+      });
+    }
+    function gridHtml() {
+      var list = filtered();
+      if (!list.length) return '<p class="muted center small-note">Hewan tidak ditemukan.</p>';
+      return list.map(function (a) {
+        return '<button class="animal-pick' + (a.id === chosen ? ' active' : '') + '" data-animal="' + a.id + '" type="button">' +
+          '<span class="animal-prev">' + PET.svg(a.id, PET.THRESH.dewasa) + '</span><span class="animal-name">' + esc(a.name) + '</span></button>';
+      }).join('');
+    }
+    function pickedHtml() {
+      var a = PET.animal(chosen);
+      var ph = PET.phasesFor(a);
+      return '<span class="picked-prev">' + PET.svg(chosen, PET.THRESH.dewasa) + '</span>' +
+        '<div class="picked-txt"><b>' + esc(a.name) + '</b><small>Fase: ' + ph.map(function (x) { return esc(x.name); }).join(' → ') + '</small></div>';
+    }
     var html = '<label class="field">Nama anak<input id="ac-name" maxlength="24" placeholder="mis. Ahmad" autocomplete="off"></label>' +
-      '<p class="field-label">Pilih hewan peliharaan</p>' +
-      '<div class="animal-grid">' + animals.map(function (a, i) {
-        return '<button class="animal-pick' + (i === 0 ? ' active' : '') + '" data-animal="' + a.id + '" type="button">' +
-          '<span class="animal-prev">' + window.TD_PET.svg(a.id, 120) + '</span><span>' + esc(a.name) + '</span></button>';
-      }).join('') + '</div>' +
+      '<p class="field-label">Pilih hewan peliharaan <span class="muted">(' + animals.length + ' pilihan)</span></p>' +
+      '<input id="ac-search" class="ac-search" type="search" placeholder="Cari nama hewan…" autocomplete="off">' +
+      '<div class="chips" id="ac-groups">' +
+        '<button class="chip active" data-g="all" type="button">Semua</button>' +
+        PET.GROUPS.map(function (g) { return '<button class="chip" data-g="' + g.id + '" type="button">' + g.icon + ' ' + esc(g.name) + '</button>'; }).join('') +
+      '</div>' +
+      '<div class="animal-grid" id="ac-grid">' + gridHtml() + '</div>' +
+      '<div class="picked-card" id="ac-picked">' + pickedHtml() + '</div>' +
       '<p class="form-err" id="ac-err"></p>' +
       '<div class="modal-actions"><button class="btn btn-ghost" data-close="1">Batal</button><button class="btn btn-primary" id="ac-save">Buat &amp; dapatkan kode</button></div>';
     U.modal(html, {
       title: 'Tambah anak',
       onOpen: function (card) {
-        var chosen = animals[0].id;
-        card.querySelectorAll('.animal-pick').forEach(function (b) {
+        var grid = card.querySelector('#ac-grid');
+        var picked = card.querySelector('#ac-picked');
+        var search = card.querySelector('#ac-search');
+        card.querySelectorAll('#ac-groups .chip').forEach(function (b) {
           b.addEventListener('click', function () {
-            card.querySelectorAll('.animal-pick').forEach(function (x) { x.classList.remove('active'); });
+            card.querySelectorAll('#ac-groups .chip').forEach(function (x) { x.classList.remove('active'); });
             b.classList.add('active');
-            chosen = b.dataset.animal;
-            sfx('pop');
+            group = b.dataset.g;
+            grid.innerHTML = gridHtml();
+            sfx('tap');
           });
+        });
+        search.addEventListener('input', function () {
+          q = search.value.trim().toLowerCase();
+          grid.innerHTML = gridHtml();
+        });
+        grid.addEventListener('click', function (e) {
+          var b = e.target.closest('.animal-pick');
+          if (!b || !b.dataset.animal) return;
+          chosen = b.dataset.animal;
+          card.querySelectorAll('.animal-pick').forEach(function (x) { x.classList.toggle('active', x.dataset.animal === chosen); });
+          picked.innerHTML = pickedHtml();
+          sfx('pop');
         });
         card.querySelector('#ac-save').addEventListener('click', function () {
           var name = card.querySelector('#ac-name').value.trim();
@@ -814,7 +871,7 @@
   }
 
   function showChildCode(name, code, animal) {
-    U.modal('<div class="code-hero"><div class="code-pet">' + window.TD_PET.svg(animal || 'kucing', 0) + '</div>' +
+    U.modal('<div class="code-hero"><div class="code-pet">' + window.TD_PET.svg(animal || 'kucing', window.TD_PET.THRESH.dewasa) + '</div>' +
       '<p class="center"><b>' + esc(name) + '</b> siap! Bagikan kode ini untuk masuk di HP anak:</p>' +
       '<div class="code-big" id="cc-code">' + esc(code) + '</div>' +
       '<button class="btn btn-primary btn-block" id="cc-copy">Salin Kode</button>' +
@@ -867,6 +924,41 @@
         });
       }
     });
+  }
+
+  /* ---------- interaksi hewan peliharaan ---------- */
+  var PET_LINES = [
+    'Hihi, aku senang! ❤', 'Terima kasih sudah berbuat baik!', 'Ayo lapor kegiatan lagi!',
+    'Aku bangga padamu! 🌟', 'Ketuk lagi dong!', 'Kamu hebat hari ini!', 'Aku ikut senang! 🎈',
+    'Jangan lupa sholat ya!', 'Main lagi yuk!'
+  ];
+  var petLineIdx = 0;
+  function petInteract(btn) {
+    var c = childById(session.childId);
+    if (!c) return;
+    sfx('pet');
+    btn.classList.remove('jump');
+    void btn.offsetWidth;
+    btn.classList.add('jump');
+    var stage = btn.closest('.pet-stage') || btn.parentNode;
+    var icons = ['❤️', '💛', '✨', '💚', '⭐', '🎈'];
+    for (var i = 0; i < 6; i++) {
+      var hrt = document.createElement('span');
+      hrt.className = 'pet-heart';
+      hrt.textContent = icons[Math.floor(Math.random() * icons.length)];
+      hrt.style.left = (30 + Math.random() * 40) + '%';
+      hrt.style.animationDelay = (i * 0.08) + 's';
+      stage.appendChild(hrt);
+      (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1500); })(hrt);
+    }
+    var b = document.getElementById('pet-bubble');
+    if (b) {
+      petLineIdx = (petLineIdx + 1 + Math.floor(Math.random() * 2)) % PET_LINES.length;
+      b.textContent = PET_LINES[petLineIdx];
+      b.classList.remove('bounce');
+      void b.offsetWidth;
+      b.classList.add('bounce');
+    }
   }
 
   /* ---------- perayaan ---------- */
