@@ -158,11 +158,12 @@ jobs:
               echo "$OUT" | head -14
               echo "apksigner rc=$RC"
               if [ "$apk" = "out/Tamadien-${VERSION}-release.apk" ]; then
-                echo "$OUT" | grep -q "CN=Android Debug" && { echo "release APK ditandatangani debug key — bukan untuk Play"; exit 1; }
-                [ "$RC" -ne 0 ] && { echo "release APK tidak terverifikasi"; exit 1; }
+                if echo "$OUT" | grep -q "CN=Android Debug"; then echo "release APK ditandatangani debug key — bukan untuk Play"; exit 1; fi
+                if [ "$RC" -ne 0 ]; then echo "release APK tidak terverifikasi"; exit 1; fi
               fi
             done
           fi
+          echo "Pemeriksaan tanda tangan selesai."
 
       - name: Verify AAB (Play Store)
         run: |
