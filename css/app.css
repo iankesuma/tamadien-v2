@@ -573,3 +573,18 @@ a { color: var(--green-d); }
 .batch-list b { margin-left: auto; color: var(--green-d); font-size: 12.5px; }
 .bulk-actions { display: flex; align-items: center; gap: 6px; }
 .bulk-bar { flex-wrap: wrap; }
+
+
+/* modal tambah anak: tombol buat selalu terlihat (picker yang scroll) */
+.modal-card.modal-add { display: flex; flex-direction: column; overflow: hidden; }
+.modal-card.modal-add .modal-head { flex: none; }
+.modal-card.modal-add .modal-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+.modal-card.modal-add .modal-body > .field,
+.modal-card.modal-add .modal-body > .field-label,
+.modal-card.modal-add .modal-body > .ac-search,
+.modal-card.modal-add .modal-body > .chips { flex: none; }
+.modal-card.modal-add #ac-grid { flex: 1 1 auto; min-height: 110px; max-height: none; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+.modal-card.modal-add .modal-foot { flex: none; padding-top: 6px; }
+.modal-card.modal-add .modal-foot .form-err { min-height: 0; margin: 2px 0 0; }
+.modal-card.modal-add .modal-foot .modal-actions { margin-top: 8px; }
+.modal-card.modal-add .btn[disabled] { opacity: .5; }

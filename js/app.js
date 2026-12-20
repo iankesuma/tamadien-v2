@@ -937,15 +937,26 @@
         PET.GROUPS.map(function (g) { return '<button class="chip" data-g="' + g.id + '" type="button">' + g.icon + ' ' + esc(g.name) + '</button>'; }).join('') +
       '</div>' +
       '<div class="animal-grid" id="ac-grid">' + gridHtml() + '</div>' +
-      '<div class="picked-card" id="ac-picked">' + pickedHtml() + '</div>' +
-      '<p class="form-err" id="ac-err"></p>' +
-      '<div class="modal-actions"><button class="btn btn-ghost" data-close="1">Batal</button><button class="btn btn-primary" id="ac-save">Buat &amp; dapatkan kode</button></div>';
+      '<div class="modal-foot">' +
+        '<div class="picked-card" id="ac-picked">' + pickedHtml() + '</div>' +
+        '<p class="form-err" id="ac-err"></p>' +
+        '<div class="modal-actions"><button class="btn btn-ghost" data-close="1" type="button">Batal</button><button class="btn btn-primary" id="ac-save" type="button">Buat &amp; dapatkan kode</button></div>' +
+      '</div>';
     U.modal(html, {
       title: 'Tambah anak',
       onOpen: function (card) {
+        card.classList.add('modal-add');
         var grid = card.querySelector('#ac-grid');
         var picked = card.querySelector('#ac-picked');
         var search = card.querySelector('#ac-search');
+        var save = card.querySelector('#ac-save');
+        var nameInput = card.querySelector('#ac-name');
+        var err = card.querySelector('#ac-err');
+        function sync() {
+          save.disabled = false;
+          save.textContent = 'Buat ' + PET.animal(chosen).name + ' & dapatkan kode';
+        }
+        /* tombol selalu terlihat; aktif begitu nama diisi & hewan dipilih */
         card.querySelectorAll('#ac-groups .chip').forEach(function (b) {
           b.addEventListener('click', function () {
             card.querySelectorAll('#ac-groups .chip').forEach(function (x) { x.classList.remove('active'); });
@@ -959,6 +970,7 @@
           q = search.value.trim().toLowerCase();
           grid.innerHTML = gridHtml();
         });
+        nameInput.addEventListener('input', function () { err.textContent = ''; sync(); });
         grid.addEventListener('click', function (e) {
           var b = e.target.closest('.animal-pick');
           if (!b || !b.dataset.animal) return;
@@ -966,22 +978,22 @@
           card.querySelectorAll('.animal-pick').forEach(function (x) { x.classList.toggle('active', x.dataset.animal === chosen); });
           picked.innerHTML = pickedHtml();
           sfx('pop');
+          sync();
         });
-        card.querySelector('#ac-save').addEventListener('click', function () {
-          var name = card.querySelector('#ac-name').value.trim();
-          var err = card.querySelector('#ac-err');
-          if (!name) { err.textContent = 'Nama anak wajib diisi.'; return; }
-          var btn = card.querySelector('#ac-save');
-          btn.disabled = true;
+        save.addEventListener('click', function () {
+          var name = nameInput.value.trim();
+          if (!name) { err.textContent = 'Nama anak wajib diisi dulu ya.'; nameInput.focus(); return; }
+          save.disabled = true;
           B.createChild({ name: name, animal: chosen }).then(function (res) {
             U.closeModal();
             sfx('approve');
             showChildCode(name, res.code, chosen);
           }).catch(function (e) {
-            btn.disabled = false;
+            sync();
             err.textContent = e.message || 'Gagal membuat anak.';
           });
         });
+        sync();
       }
     });
   }
