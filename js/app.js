@@ -331,6 +331,7 @@
       if (view.tab === 'home') v.innerHTML = htmlChildHome();
       else if (view.tab === 'tasks') v.innerHTML = htmlChildTasks();
       else if (view.tab === 'history') v.innerHTML = htmlChildHistory();
+      else if (view.tab === 'game') v.innerHTML = htmlChildGames();
       else v.innerHTML = htmlProfile();
       bindChildActions(v);
     }
@@ -355,7 +356,7 @@
     var nav = $('#nav');
     var tabs = session.role === 'parent'
       ? [['reports', '📩', 'Laporan'], ['children', '🧒', 'Anak'], ['tasks', '📋', 'Tugas'], ['profile', '⚙️', 'Profil']]
-      : [['home', '🏡', 'Beranda'], ['tasks', '✅', 'Kegiatan'], ['history', '🕘', 'Riwayat'], ['profile', '⚙️', 'Profil']];
+      : [['home', '🏡', 'Beranda'], ['tasks', '✅', 'Kegiatan'], ['history', '🕘', 'Riwayat'], ['game', '🎮', 'Game'], ['profile', '⚙️', 'Profil']];
     nav.innerHTML = tabs.map(function (t) {
       return '<button class="nav-item' + (view.tab === t[0] ? ' active' : '') + '" data-tab="' + t[0] + '"><span class="nav-ico">' + t[1] + '</span><span>' + t[2] + '</span></button>';
     }).join('');
@@ -603,6 +604,35 @@
   }
 
   /* ============================================================
+     ANAK — GAME
+     ============================================================ */
+  function htmlChildGames() {
+    var c = childById(session.childId) || { id: session.childId, animal: 'kucing', xp: 0 };
+    var an = window.TD_PET.animal(c.animal);
+    var G = window.TD_GAMES;
+    if (G && G.useChild) G.useChild(c.id || session.childId || '');
+    var total = G ? G.totalStars() : 0;
+    var h = '<div class="page page-child">';
+    h += '<section class="hero hero-child"><div class="hero-row"><div><h2>Arena Game</h2><p>Main 5 game seru bareng ' + esc(an.name) + '</p></div><div class="hero-emoji">🎮</div></div></section>';
+    h += '<div class="card game-hero-card"><div class="game-hero-pet">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</div>' +
+      '<div><b>' + esc(an.name) + '</b><small>⭐ ' + total + ' / ' + (5 * 10 * 3) + ' bintang terkumpul</small>' +
+      '<small class="muted">Pilih game lalu pilih stage. Setiap game punya 10 stage!</small></div></div>';
+    h += '<div class="game-list">' + G.GAMES.map(function (g) {
+      var done = 0, st = 0;
+      for (var i = 1; i <= G.STAGES; i++) { var n = G.starsOf(g.id, i); if (n) { done++; st += n; } }
+      return '<button class="game-card" type="button" data-game-open="' + g.id + '" style="--gc:' + g.color + '">' +
+        '<span class="game-card-ico">' + g.emoji + '</span>' +
+        '<span class="game-card-txt"><b>' + esc(g.name) + '</b><small>' + esc(g.desc) + '</small>' +
+        '<em>' + done + '/' + G.STAGES + ' stage · ⭐ ' + st + '</em></span>' +
+        '<span class="game-card-go">▶</span></button>';
+    }).join('') + '</div>';
+    h += '<button class="btn btn-primary btn-block" data-game-open="menu" type="button">🎮 Buka Arena Game (Layar Penuh)</button>';
+    h += '<p class="muted center small-note">Game berjalan layar penuh, tanpa iklan, dan memakai hewan kesayanganmu.</p>';
+    h += '</div>';
+    return h;
+  }
+
+  /* ============================================================
      ANAK — RIWAYAT
      ============================================================ */
   function htmlChildHistory() {
@@ -828,6 +858,15 @@
     });
     $all('[data-tab-go]', v).forEach(function (b) {
       b.addEventListener('click', function () { sfx('tap'); view.tab = b.dataset.tabGo; render(); $('#view').scrollTop = 0; });
+    });
+    $all('[data-game-open]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var c = childById(session.childId) || {};
+        sfx('pop');
+        var gid = b.dataset.gameOpen;
+        window.TD_GAMES.open({ animalId: c.animal || 'kucing', xp: c.xp || 0, childId: c.id || session.childId || '' });
+        if (gid && gid !== 'menu') window.TD_GAMES.openStages(gid);
+      });
     });
     $all('[data-act="logout"]', v).forEach(function (b) { b.addEventListener('click', function () { B.logout(); view.tab = null; }); });
     $all('[data-cat]', v).forEach(function (b) {
