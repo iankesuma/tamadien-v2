@@ -84,24 +84,50 @@
     function childEmail(code) { return 'anak.' + String(code).toLowerCase() + '@tamadien.id'; }
     function childPass(code) { return 'td-' + String(code).toLowerCase() + '-anak'; }
 
+    /* Rules: dokumen families/{uid} harus ADA sebelum menulis subkoleksi (tasks/children),
+       karena isParent(fid) memakai exists(families/{fid}) yang dievaluasi pada state SEBELUM batch.
+       Jadi: tulis families/{uid} dulu (commit), baru batch tasks terpisah. */
+    function seedTasks(fid) {
+      var batch = db.batch();
+      window.TD_TASKS.SEED.forEach(function (t) {
+        batch.set(db.collection('families/' + fid + '/tasks').doc(), {
+          title: t.title, category: t.category, points: t.points,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      });
+      return batch.commit();
+    }
+    function ensureFamily(uid, email) {
+      var ref = db.doc('families/' + uid);
+      return ref.get().then(function (d) {
+        if (d.exists) return null;
+        return ref.set({
+          parentEmail: email || '', createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).then(function () { return seedTasks(uid); });
+      });
+    }
+
     backend.init = function () {
       return new Promise(function (resolve) {
         auth.onAuthStateChanged(function (user) {
           if (!user) { emitAuth(null); stopSubs(); return; }
-          // Orang tua: families/{uid} ada. Anak: users/{uid} ada.
-          db.doc('families/' + user.uid).get().then(function (fam) {
-            if (fam.exists) {
-              startFamily(user.uid, { role: 'parent', uid: user.uid, familyId: user.uid });
+          /* Anak: users/{uid} ada (anak tidak boleh membaca families/{uid} dirinya sendiri,
+             jadi users/{uid} HARUS dicek lebih dulu). Orang tua: families/{uid} ada. */
+          db.doc('users/' + user.uid).get().then(function (u) {
+            if (u.exists && u.data().role === 'child' && u.data().familyId) {
+              startFamily(u.data().familyId, { role: 'child', uid: user.uid, familyId: u.data().familyId, childId: u.data().childId || user.uid });
               return;
             }
-            return db.doc('users/' + user.uid).get().then(function (u) {
-              if (u.exists && u.data().role === 'child') {
-                startFamily(u.data().familyId, { role: 'child', uid: user.uid, familyId: u.data().familyId, childId: u.data().childId || user.uid });
-              } else {
-                emitAuth(null);
-              }
+            return db.doc('families/' + user.uid).get().then(function (fam) {
+              var ready = fam.exists ? null : ensureFamily(user.uid, user.email);
+              return Promise.resolve(ready).then(function () {
+                startFamily(user.uid, { role: 'parent', uid: user.uid, familyId: user.uid });
+              });
             });
-          }).catch(function () { emitAuth(null); });
+          }).catch(function (e) {
+            console.error('init auth detect gagal', e && e.code, e && e.message);
+            emitAuth(null);
+          });
         });
         resolve();
       });
@@ -142,18 +168,8 @@
 
     backend.parentRegister = function (email, pass) {
       return auth.createUserWithEmailAndPassword(email, pass).then(function (cred) {
-        var uid = cred.user.uid;
-        var batch = db.batch();
-        batch.set(db.doc('families/' + uid), {
-          parentEmail: email, createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        window.TD_TASKS.SEED.forEach(function (t) {
-          batch.set(db.collection('families/' + uid + '/tasks').doc(), {
-            title: t.title, category: t.category, points: t.points,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
-        });
-        return batch.commit();
+        // 1) families/{uid} dulu, 2) baru tasks (lihat catatan ensureFamily).
+        return ensureFamily(cred.user.uid, email);
       }).catch(function (e) { throw new Error(errMsg(e)); });
     };
 
