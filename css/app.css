@@ -726,3 +726,49 @@ body.game-on { overflow: hidden; }
 .seed-txt b { font-size: 14px; color: #17332A; }
 .seed-txt small { font-size: 11px; color: #6C837C; }
 .seed-cost { font-size: 12px; font-weight: 800; color: #8A5A00; white-space: nowrap; }
+
+/* ---------- arena hewan berjalan / akrobat (beranda) ---------- */
+.pet-arena {
+  position: relative; height: 224px; margin: 0 auto;
+  display: flex; align-items: flex-end; justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 14% at 50% 97%, rgba(46,158,107,.16), transparent 70%),
+    linear-gradient(180deg, transparent 70%, rgba(203,230,214,.55) 100%);
+  border-radius: 18px;
+}
+.pet-arena::after {
+  content: ''; position: absolute; left: 6%; right: 6%; bottom: 2px; height: 1.5px;
+  background: repeating-linear-gradient(90deg, rgba(46,158,107,.28) 0 10px, transparent 10px 20px);
+  border-radius: 2px;
+}
+.pet-mover {
+  position: relative; z-index: 2; will-change: transform;
+  transform-origin: 50% 90%;
+  transition: none;
+}
+.pet-arena .pet-frame { width: 176px; height: 200px; }
+.pet-mover.happy .pet-frame { animation: petRoamHappy .55s cubic-bezier(.3,1.5,.5,1); }
+@keyframes petRoamHappy {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-16px) scale(1.08, .94); }
+  65% { transform: translateY(0) scale(.95, 1.06); }
+  100% { transform: translateY(-6px) scale(1.02, .99); }
+}
+.pet-shadow {
+  position: absolute; bottom: 6px; left: 50%; width: 112px; height: 18px; margin-left: -56px;
+  background: radial-gradient(ellipse at center, rgba(13,32,27,.34), rgba(13,32,27,0) 70%);
+  border-radius: 50%; z-index: 1; pointer-events: none;
+  will-change: transform, opacity;
+}
+.pet-zzz {
+  position: absolute; left: 50%; top: 30px; font-size: 22px; font-weight: 800; color: #7C8FA8;
+  opacity: 0; transform: translateY(8px) rotate(-8deg); pointer-events: none; z-index: 3;
+}
+.pet-zzz.on { animation: petZzz 1.6s ease-in-out infinite; opacity: 1; }
+@keyframes petZzz {
+  0% { transform: translateY(10px) rotate(-8deg) scale(.9); opacity: .35; }
+  50% { transform: translateY(-6px) rotate(6deg) scale(1.12); opacity: .95; }
+  100% { transform: translateY(-16px) rotate(-4deg) scale(.95); opacity: 0; }
+}
+.pet-stage .pet-tap-hint { margin-top: 6px; }

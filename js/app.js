@@ -328,10 +328,10 @@
         v.innerHTML = '<div class="page"><div class="empty"><div class="empty-ico">⏳</div><b>Memuat data…</b><p>Menyambungkan ke profilmu.</p></div></div>';
         return;
       }
-      if (view.tab === 'home') v.innerHTML = htmlChildHome();
-      else if (view.tab === 'tasks') v.innerHTML = htmlChildTasks();
-      else if (view.tab === 'history') v.innerHTML = htmlChildHistory();
-      else if (view.tab === 'game') v.innerHTML = htmlChildGames();
+      if (view.tab === 'home') { v.innerHTML = htmlChildHome(); startPetRoam(); }
+      else if (view.tab === 'tasks') { stopPetRoam(); v.innerHTML = htmlChildTasks(); }
+      else if (view.tab === 'history') { stopPetRoam(); v.innerHTML = htmlChildHistory(); }
+      else if (view.tab === 'game') { stopPetRoam(); v.innerHTML = htmlChildGames(); }
       else v.innerHTML = htmlProfile();
       bindChildActions(v);
     }
@@ -517,8 +517,14 @@
     var h = '<div class="page page-child">';
     h += '<section class="pet-stage pet-' + esc(info.phase.id) + '">' +
       '<div class="pet-bubble" id="pet-bubble">' + esc(window.TD_PET.hint(info.phase.id)) + '</div>' +
-      '<button class="pet-frame pet-btn' + (petJump ? ' jump' : '') + '" data-pet="' + esc(c.animal) + '" data-act="pet-pet" aria-label="Ketuk untuk bermain dengan ' + esc(an.name) + '">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</button>' +
-      '<div class="pet-tap-hint">👆 Ketuk hewan untuk bermain</div>' +
+      '<div class="pet-arena" id="pet-arena">' +
+        '<div class="pet-shadow" id="pet-shadow"></div>' +
+        '<div class="pet-mover" id="pet-mover">' +
+          '<button id="pet-btn" class="pet-frame pet-btn' + (petJump ? ' jump' : '') + '" data-pet="' + esc(c.animal) + '" data-act="pet-pet" aria-label="Ketuk untuk bermain dengan ' + esc(an.name) + '">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</button>' +
+        '</div>' +
+        '<div class="pet-zzz" id="pet-zzz">💤</div>' +
+      '</div>' +
+      '<div class="pet-tap-hint">👆 Ketuk hewan untuk bermain · dia suka jalan-jalan sendiri</div>' +
       '<div class="pet-meta">' +
         '<div class="pet-name">' + esc(info.phase.name) + ' <small>' + esc(an.name) + '</small></div>' +
         (info.next
@@ -1125,6 +1131,10 @@
     var c = childById(session.childId);
     if (!c) return;
     sfx('pet');
+    var zz = document.getElementById('pet-zzz');
+    if (zz) zz.classList.remove('on');
+    var mv = document.getElementById('pet-mover');
+    if (mv) { mv.classList.remove('happy'); void mv.offsetWidth; mv.classList.add('happy'); }
     btn.classList.remove('jump');
     void btn.offsetWidth;
     btn.classList.add('jump');
@@ -1147,6 +1157,121 @@
       void b.offsetWidth;
       b.classList.add('bounce');
     }
+  }
+
+
+  /* ---------- hewan berjalan & akrobat di beranda ---------- */
+  var petRoamRaf = 0;
+  var petSleepLines = ['Zzz… aku tidur sebentar', 'Aku istirahat dulu ya…', 'Mimpi indah… 💤'];
+  function stopPetRoam() {
+    if (petRoamRaf) cancelAnimationFrame(petRoamRaf);
+    petRoamRaf = 0;
+    var z = document.getElementById('pet-zzz');
+    if (z) z.classList.remove('on');
+  }
+  function startPetRoam() {
+    stopPetRoam();
+    var arena = document.getElementById('pet-arena');
+    var mover = document.getElementById('pet-mover');
+    var btn = document.getElementById('pet-btn');
+    var shadow = document.getElementById('pet-shadow');
+    var zzz = document.getElementById('pet-zzz');
+    if (!arena || !mover || !btn) return;
+    var c = childById(session.childId) || {};
+    var phase = window.TD_PET.phaseInfo(c.animal, c.xp || 0).phase.id;
+    var isTelur = phase === 'telur', isUlat = phase === 'ulat';
+    var half = function () { return Math.max(0, arena.clientWidth / 2 - mover.offsetWidth / 2 - 6); };
+    var x = 0, y = 0, rot = 0, facing = 1, sx = 1, sy = 1;
+    var st = { act: null, t0: 0, dur: 1, x0: 0, x1: 0 };
+    var t0 = performance.now();
+    var nextAt = t0 + 700;
+
+    var POSES = {
+      walk:     { dur: 1.5, move: true,  pose: function (p, t) { return { y: -Math.abs(Math.sin(t * 9)) * 4, rot: Math.sin(t * 9) * 6 }; } },
+      run:      { dur: 1.0, move: true,  pose: function (p, t) { return { y: -Math.abs(Math.sin(t * 17)) * 11, rot: Math.sin(t * 17) * 5, sx: 1.04, sy: 0.96 }; } },
+      hop:      { dur: 1.2, move: true,  pose: function (p, t) { var s = Math.abs(Math.sin(p * Math.PI * 2)); return { y: -s * 62, rot: 0, sx: 1 + (1 - s) * 0.06, sy: 1 - (1 - s) * 0.06 }; } },
+      hop3:     { dur: 1.4, move: true,  pose: function (p, t) { var s = Math.abs(Math.sin(p * Math.PI * 3)); return { y: -s * 42, rot: 0, sx: 1 + (1 - s) * 0.05, sy: 1 - (1 - s) * 0.05 }; } },
+      roll:     { dur: 1.1, move: true,  pose: function (p, t) { return { y: -Math.sin(p * Math.PI) * 14, rot: 360 * p }; } },
+      flip:     { dur: 1.0, move: true,  pose: function (p, t) { return { y: -Math.sin(p * Math.PI) * 78, rot: -360 * p }; } },
+      kip:      { dur: 0.9, move: false, pose: function (p, t) { return { y: -Math.sin(p * Math.PI) * 70, rot: 360 * p }; } },
+      spin:     { dur: 1.2, move: false, pose: function (p, t) { var a = p * Math.PI; return { y: -Math.sin(a) * 26, rot: 360 * p, sx: 0.94 + Math.sin(a) * 0.1, sy: 0.94 + Math.sin(a) * 0.1 }; } },
+      dance:    { dur: 1.6, move: false, pose: function (p, t) { return { y: -Math.abs(Math.sin(t * 11)) * 15, rot: Math.sin(t * 11) * 16 }; } },
+      wiggle:   { dur: 1.0, move: false, pose: function (p, t) { return { y: 0, rot: Math.sin(t * 11) * 14, sx: 1 + Math.sin(t * 11) * 0.04, sy: 1 - Math.sin(t * 11) * 0.04 }; } },
+      crawl:    { dur: 1.8, move: true,  pose: function (p, t) { return { y: -Math.abs(Math.sin(t * 5)) * 5, rot: Math.sin(t * 5) * 4, sx: 1.05, sy: 0.9 }; } },
+      inch:     { dur: 1.3, move: true,  pose: function (p, t) { var s = Math.abs(Math.sin(p * Math.PI * 2)); return { y: -s * 12, rot: 0, sx: 1 + s * 0.14, sy: 1 - s * 0.1 }; } },
+      bounce:   { dur: 1.2, move: false, pose: function (p, t) { var s = Math.abs(Math.sin(p * Math.PI * 3)); return { y: -s * 34, rot: 0, sx: 1 + (1 - s) * 0.1, sy: 1 - (1 - s) * 0.12 }; } },
+      sleep:    { dur: 3.4, move: false, zzz: true, pose: function (p, t) { return { y: 3, rot: Math.sin(t * 1.7) * 3, scale: 0.98 }; } },
+      idle:     { dur: 1.0, move: false, pose: function (p, t) { return { y: -Math.abs(Math.sin(t * 2.2)) * 2, rot: 0 }; } }
+    };
+
+    function pick() {
+      var pool;
+      if (isTelur) pool = ['wiggle', 'bounce', 'wiggle', 'roll', 'idle', 'hop3'];
+      else if (isUlat) pool = ['crawl', 'inch', 'crawl', 'roll', 'bounce', 'hop3', 'wiggle', 'sleep', 'idle'];
+      else pool = ['walk', 'walk', 'walk', 'run', 'run', 'hop', 'hop', 'hop3', 'roll', 'roll', 'flip', 'flip', 'kip', 'spin', 'dance', 'dance', 'sleep', 'idle'];
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function startAction(name, now) {
+      var P = POSES[name];
+      var w = half();
+      var dx = 0;
+      if (P.move) {
+        /* pilih arah: cenderung ke tengah bila sudah dekat tepi */
+        var dir = Math.random() < 0.5 ? -1 : 1;
+        if (x > w * 0.55) dir = -1;
+        else if (x < -w * 0.55) dir = 1;
+        var dist = (name === 'run' ? 110 + Math.random() * 70 : name === 'crawl' ? 80 + Math.random() * 60 : 55 + Math.random() * 70);
+        var tx = Math.max(-w, Math.min(w, x + dir * dist));
+        if (Math.abs(tx - x) < 14) { tx = Math.max(-w, Math.min(w, x - dir * dist)); }
+        dx = tx - x;
+        if (Math.abs(dx) > 2) facing = dx > 0 ? 1 : -1;
+      }
+      st = { act: name, t0: now, dur: P.dur * (0.9 + Math.random() * 0.3), x0: x, dx: dx };
+      if (P.zzz && zzz) {
+        zzz.classList.add('on');
+        var b = document.getElementById('pet-bubble');
+        if (b) b.textContent = petSleepLines[Math.floor(Math.random() * petSleepLines.length)];
+      } else if (zzz) zzz.classList.remove('on');
+    }
+
+    function frame(now) {
+      if (!document.body.contains(mover)) { petRoamRaf = 0; return; }
+      petRoamRaf = requestAnimationFrame(frame);
+      if (document.hidden) { t0 = now; nextAt = now + 600; return; }
+      var elapsed = (now - t0) / 1000;
+      if (!st.act) {
+        if (now < nextAt) return;
+        startAction(pick(), now);
+      }
+      var P = POSES[st.act];
+      var p = Math.min(1, (now - st.t0) / (st.dur * 1000));
+      var t = elapsed;
+      var targetX = st.x0 + st.dx * p;
+      /* easing halus saat mulai & berhenti */
+      if (P.move) targetX = st.x0 + st.dx * (0.35 * p + 0.65 * (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2));
+      x = targetX;
+      var ps = P.pose(p, t) || {};
+      y = ps.y || 0;
+      rot = ps.rot || 0;
+      sx = ps.sx || 1;
+      sy = ps.sy || 1;
+      var sc = ps.scale || 1;
+      mover.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + rot.toFixed(1) + 'deg) scale(' + (facing * sx * sc).toFixed(3) + ',' + (sy * sc).toFixed(3) + ')';
+      if (zzz && zzz.classList.contains('on')) zzz.style.marginLeft = (x + 34).toFixed(1) + 'px';
+      if (shadow) {
+        var lift = Math.min(1, -y / 90);
+        shadow.style.transform = 'translate(' + x.toFixed(1) + 'px,0) scale(' + (1 - lift * 0.45).toFixed(3) + ')';
+        shadow.style.opacity = (0.55 - lift * 0.3).toFixed(2);
+      }
+      if (p >= 1) {
+        st.act = null;
+        nextAt = now + (P.move ? 220 + Math.random() * 500 : 420 + Math.random() * 700);
+        if (zzz) zzz.classList.remove('on');
+        if (P.zzz) { var bb = document.getElementById('pet-bubble'); if (bb && window.TD_PET) bb.textContent = window.TD_PET.hint(phase); }
+      }
+    }
+    petRoamRaf = requestAnimationFrame(frame);
   }
 
   /* ---------- perayaan ---------- */
