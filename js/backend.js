@@ -22,7 +22,9 @@
     reportTask: function () {},
     decideReport: function () {},
     savePushToken: function () {},
-    renameChild: function () {}
+    renameChild: function () {},
+    addCoins: function () { return Promise.resolve(0); },
+    saveFarm: function () { return Promise.resolve(); }
   };
 
   function errMsg(e) {
@@ -97,6 +99,23 @@
       });
       return batch.commit();
     }
+    /* tambahkan kegiatan bawaan yang belum ada (mis. setelah katalog diperluas ke 150 kegiatan) */
+    function backfillTasks(fid) {
+      return db.collection('families/' + fid + '/tasks').get().then(function (qs) {
+        var have = {};
+        qs.forEach(function (d) { have[d.data().title] = 1; });
+        var batch = db.batch(), n = 0;
+        window.TD_TASKS.SEED.forEach(function (t, i) {
+          if (have[t.title]) return;
+          batch.set(db.collection('families/' + fid + '/tasks').doc(), {
+            title: t.title, category: t.category, points: t.points, order: i,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          n++;
+        });
+        return n ? batch.commit() : null;
+      }).catch(function (e) { console.warn('backfill tasks gagal', e && e.message); });
+    }
     function ensureFamily(uid, email) {
       var ref = db.doc('families/' + uid);
       return ref.get().then(function (d) {
@@ -138,6 +157,7 @@
       curSession = session;
       var base = db.collection('families').doc(fid);
       if (session.role === 'parent') {
+        backfillTasks(fid);
         unsubs.push(base.onSnapshot(function (d) {
           state.family = d.exists ? Object.assign({ id: d.id }, d.data()) : { id: fid };
           emitData();
@@ -203,7 +223,7 @@
         batch.set(db.doc('users/' + cid), { role: 'child', familyId: fid, childId: cid, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
         batch.set(db.doc('families/' + fid + '/children/' + cid), {
           name: o.name, animal: o.animal, code: code,
-          xp: 0, points: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          xp: 0, points: 0, coins: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         return batch.commit().then(function () {
           return secAuth.signOut();
@@ -279,6 +299,25 @@
       }).catch(function (e) { throw new Error(errMsg(e)); });
     };
 
+    /* koin game (mata uang Toko) & kebun (tanam) disimpan di dokumen anak */
+    backend.addCoins = function (childId, delta) {
+      var fid = curSession.familyId;
+      var ref = db.doc('families/' + fid + '/children/' + childId);
+      return db.runTransaction(function (tr) {
+        return tr.get(ref).then(function (snap) {
+          if (!snap.exists) throw new Error('Profil anak tidak ditemukan.');
+          var next = Math.max(0, (Number(snap.data().coins) || 0) + Math.round(Number(delta) || 0));
+          tr.update(ref, { coins: next });
+          return next;
+        });
+      }).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+    backend.saveFarm = function (childId, farm) {
+      var fid = curSession.familyId;
+      return db.doc('families/' + fid + '/children/' + childId).update({ farm: farm })
+        .catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
     backend.savePushToken = function (token, role, uid) {
       if (!curSession || !token) return Promise.resolve();
       var fid = curSession.familyId;
@@ -325,8 +364,21 @@
       authCbs.forEach(function (cb) { try { cb(ses); } catch (e) { console.error(e); } });
     }
 
+    function demoBackfill() {
+      var have = {};
+      state.tasks.forEach(function (t) { have[t.title] = 1; });
+      var added = 0;
+      window.TD_TASKS.SEED.forEach(function (t, i) {
+        if (have[t.title]) return;
+        state.tasks.push({ id: 'b' + i, title: t.title, category: t.category, points: t.points, order: i, createdAt: Date.now() + i });
+        added++;
+      });
+      if (added) persist();
+      return added;
+    }
     backend.init = function () {
       if (!load()) persist();
+      demoBackfill();
       return Promise.resolve();
     };
     backend.onAuth = function (cb) { authCbs.push(cb); cb(state.session); };
@@ -364,7 +416,7 @@
     };
     backend.createChild = function (o) {
       var code = (o.code || U.genCode()).toUpperCase();
-      var c = { id: 'c' + Date.now().toString(36), name: o.name, animal: o.animal, code: code, xp: 0, points: 0, createdAt: Date.now() };
+      var c = { id: 'c' + Date.now().toString(36), name: o.name, animal: o.animal, code: code, xp: 0, points: 0, coins: 0, createdAt: Date.now() };
       state.children.push(c);
       persist(); emit();
       return Promise.resolve({ id: c.id, code: code });
@@ -419,6 +471,17 @@
           if (c.id === rep.childId) { c.xp = (c.xp || 0) + rep.points; c.points = (c.points || 0) + rep.points; }
         });
       }
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.addCoins = function (childId, delta) {
+      var next = 0;
+      state.children.forEach(function (c) { if (c.id === childId) { c.coins = Math.max(0, (Number(c.coins) || 0) + Math.round(Number(delta) || 0)); next = c.coins; } });
+      persist(); emit();
+      return Promise.resolve(next);
+    };
+    backend.saveFarm = function (childId, farm) {
+      state.children.forEach(function (c) { if (c.id === childId) c.farm = farm; });
       persist(); emit();
       return Promise.resolve();
     };

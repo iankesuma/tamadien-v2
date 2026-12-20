@@ -465,7 +465,7 @@
         '<div class="child-pet">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</div>' +
         '<div class="child-info">' +
           '<div class="child-name"><b>' + esc(c.name) + '</b>' + (pend ? '<span class="dot-badge">' + pend + ' baru</span>' : '') + '</div>' +
-          '<small>' + esc(an.name) + ' · ' + esc(info.phase.name) + ' · ' + (c.points || 0) + ' poin</small>' +
+          '<small>' + esc(an.name) + ' · ' + esc(info.phase.name) + ' · ' + (c.points || 0) + ' poin · 💰 ' + (Number(c.coins) || 0) + '</small>' +
           '<div class="xpbar"><i style="width:' + Math.round(info.progress * 100) + '%"></i></div>' +
           '<div class="code-row"><span class="code-chip" title="Kode anak">🔑 ' + esc(c.code) + '</span>' +
             '<button class="link-btn" data-copy="' + esc(c.code) + '">Salin</button>' +
@@ -531,7 +531,7 @@
     h += '<div class="stat-row">' +
       '<div class="card stat"><span class="stat-ico">⭐</span><b>' + (c.points || 0) + '</b><small>Poin kebaikan</small></div>' +
       '<div class="card stat"><span class="stat-ico">✅</span><b>' + approvedToday.length + '</b><small>Disetujui hari ini</small></div>' +
-      '<div class="card stat"><span class="stat-ico">🪙</span><b>+' + sumToday + '</b><small>Poin hari ini</small></div>' +
+      '<div class="card stat"><span class="stat-ico">💰</span><b>+' + sumToday + '</b><small>Poin hari ini</small></div>' +
     '</div>';
 
     h += '<button class="btn btn-primary btn-block btn-big" data-act="go-tasks">📝 Lapor Kegiatan Baik</button>';
@@ -607,27 +607,31 @@
      ANAK — GAME
      ============================================================ */
   function htmlChildGames() {
-    var c = childById(session.childId) || { id: session.childId, animal: 'kucing', xp: 0 };
+    var c = childById(session.childId) || { id: session.childId, animal: 'kucing', xp: 0, coins: 0 };
     var an = window.TD_PET.animal(c.animal);
     var G = window.TD_GAMES;
     if (G && G.useChild) G.useChild(c.id || session.childId || '');
     var total = G ? G.totalStars() : 0;
+    var maxS = G ? G.maxStars() : 0;
+    var coins = Number(c.coins) || 0;
     var h = '<div class="page page-child">';
-    h += '<section class="hero hero-child"><div class="hero-row"><div><h2>Arena Game</h2><p>Main 5 game seru bareng ' + esc(an.name) + '</p></div><div class="hero-emoji">🎮</div></div></section>';
+    h += '<section class="hero hero-child"><div class="hero-row"><div><h2>Arena Game</h2><p>' + (G ? G.GAMES.length : 10) + ' game seru bareng ' + esc(an.name) + ' · 100 stage tiap game</p></div><div class="hero-emoji">🎮</div></div></section>';
     h += '<div class="card game-hero-card"><div class="game-hero-pet">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</div>' +
-      '<div><b>' + esc(an.name) + '</b><small>⭐ ' + total + ' / ' + (5 * 10 * 3) + ' bintang terkumpul</small>' +
-      '<small class="muted">Pilih game lalu pilih stage. Setiap game punya 10 stage!</small></div></div>';
-    h += '<div class="game-list">' + G.GAMES.map(function (g) {
+      '<div><b>' + esc(an.name) + '</b><small>💰 ' + coins + ' koin · ⭐ ' + total + ' / ' + maxS + ' bintang</small>' +
+      '<small class="muted">Kumpulkan koin 💰 dari game untuk dipakai di Toko (segera hadir).</small></div></div>';
+    h += '<div class="game-list">' + (G ? G.GAMES : []).map(function (g) {
       var done = 0, st = 0;
-      for (var i = 1; i <= G.STAGES; i++) { var n = G.starsOf(g.id, i); if (n) { done++; st += n; } }
+      if (!g.free) {
+        for (var i = 1; i <= G.STAGES; i++) { var n = G.starsOf(g.id, i); if (n) { done++; st += n; } }
+      }
       return '<button class="game-card" type="button" data-game-open="' + g.id + '" style="--gc:' + g.color + '">' +
         '<span class="game-card-ico">' + g.emoji + '</span>' +
         '<span class="game-card-txt"><b>' + esc(g.name) + '</b><small>' + esc(g.desc) + '</small>' +
-        '<em>' + done + '/' + G.STAGES + ' stage · ⭐ ' + st + '</em></span>' +
+        '<em>' + (g.free ? 'Kebun bebas · tanpa stage · tumbuh menurut waktu' : done + '/' + G.STAGES + ' stage · ⭐ ' + st) + '</em></span>' +
         '<span class="game-card-go">▶</span></button>';
     }).join('') + '</div>';
     h += '<button class="btn btn-primary btn-block" data-game-open="menu" type="button">🎮 Buka Arena Game (Layar Penuh)</button>';
-    h += '<p class="muted center small-note">Game berjalan layar penuh, tanpa iklan, dan memakai hewan kesayanganmu.</p>';
+    h += '<p class="muted center small-note">Game berjalan layar penuh, tanpa iklan, memakai hewan kesayanganmu. Koin 💰 terkumpul otomatis.</p>';
     h += '</div>';
     return h;
   }
@@ -666,7 +670,7 @@
       var an = window.TD_PET.animal(c.animal);
       var info = window.TD_PET.phaseInfo(c.animal, c.xp || 0);
       h += '<div class="prof-pet">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</div>';
-      h += '<div><b>' + esc(c.name) + '</b><small>' + esc(an.name) + ' · ' + esc(info.phase.name) + ' · ' + (c.xp || 0) + ' XP · ' + (c.points || 0) + ' poin</small></div>';
+      h += '<div><b>' + esc(c.name) + '</b><small>' + esc(an.name) + ' · ' + esc(info.phase.name) + ' · ' + (c.xp || 0) + ' XP · ' + (c.points || 0) + ' poin · 💰 ' + (Number(c.coins) || 0) + '</small></div>';
     } else {
       h += '<div class="prof-avatar">' + U.logoSVG(54) + '</div><div><b>Orang Tua</b><small>' + esc((data.family && data.family.parentEmail) || 'Mode orang tua') + '</small></div>';
     }
@@ -862,10 +866,27 @@
     $all('[data-game-open]', v).forEach(function (b) {
       b.addEventListener('click', function () {
         var c = childById(session.childId) || {};
+        var cid = c.id || session.childId || '';
         sfx('pop');
         var gid = b.dataset.gameOpen;
-        window.TD_GAMES.open({ animalId: c.animal || 'kucing', xp: c.xp || 0, childId: c.id || session.childId || '' });
-        if (gid && gid !== 'menu') window.TD_GAMES.openStages(gid);
+        var def = null;
+        window.TD_GAMES.GAMES.forEach(function (g) { if (g.id === gid) def = g; });
+        window.TD_GAMES.open({
+          animalId: c.animal || 'kucing', xp: c.xp || 0, childId: cid,
+          coins: Number(c.coins) || 0, farm: c.farm || null,
+          coinHook: function (delta) {
+            B.addCoins(cid, delta).then(function (next) {
+              if (typeof next === 'number') window.TD_GAMES.setCoins(next);
+              var cc = childById(cid);
+              if (cc) { cc.coins = (typeof next === 'number') ? next : Math.max(0, (Number(cc.coins) || 0) + delta); }
+            }).catch(function (e) { console.warn('simpan koin gagal', e && e.message); });
+          },
+          farmHook: function (farm) {
+            B.saveFarm(cid, farm).catch(function (e) { console.warn('simpan kebun gagal', e && e.message); });
+          },
+          screen: (def && def.free) ? 'farm' : 'menu'
+        });
+        if (gid && gid !== 'menu' && !(def && def.free)) window.TD_GAMES.openStages(gid);
       });
     });
     $all('[data-act="logout"]', v).forEach(function (b) { b.addEventListener('click', function () { B.logout(); view.tab = null; }); });

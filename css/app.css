@@ -701,3 +701,28 @@ body.game-on { overflow: hidden; }
 .gr-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .gr-actions .btn { width: 100%; }
 .nav-item { -webkit-tap-highlight-color: transparent; }
+
+
+/* ================= game v3: koin, 100 stage, kebun ================= */
+.game-coin {
+  flex: none; font-size: 12px; font-weight: 800; color: #8A5A00; background: #FFF3D0;
+  border: 1.5px solid #F0DDA8; border-radius: 999px; padding: 5px 9px; white-space: nowrap;
+}
+.gr-coins { font-size: 13px; font-weight: 800; color: #8A5A00; background: #FFF3D0; border-radius: 10px; padding: 6px 10px; margin: 2px 0 10px; display: inline-block; }
+.stage-pages { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 10px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.stage-pages .chip { flex: none; min-height: 34px; padding: 5px 10px; font-size: 12px; white-space: nowrap; }
+
+/* kebun: pilih benih */
+.seed-back { position: absolute; inset: 0; z-index: 6; background: rgba(8,24,18,.55); display: flex; align-items: flex-end; justify-content: center; }
+.seed-sheet { width: 100%; max-width: 480px; max-height: 76%; background: #fff; border-radius: 22px 22px 0 0; display: flex; flex-direction: column; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); animation: sheet .2s ease both; }
+.seed-head { display: flex; align-items: center; justify-content: space-between; flex: none; }
+.seed-head b { font-size: 16px; color: #17332A; }
+.seed-coins { font-size: 12.5px; font-weight: 800; color: #8A5A00; background: #FFF3D0; border-radius: 10px; padding: 5px 9px; align-self: flex-start; margin: 8px 0; flex: none; }
+.seed-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+.seed-item { display: flex; align-items: center; gap: 10px; background: #F6FBF8; border: 1.5px solid #DCEBE2; border-radius: 14px; padding: 8px 10px; text-align: left; cursor: pointer; }
+.seed-item.poor { opacity: .45; }
+.seed-emoji { font-size: 26px; width: 34px; text-align: center; flex: none; }
+.seed-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.seed-txt b { font-size: 14px; color: #17332A; }
+.seed-txt small { font-size: 11px; color: #6C837C; }
+.seed-cost { font-size: 12px; font-weight: 800; color: #8A5A00; white-space: nowrap; }
