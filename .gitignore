@@ -1,0 +1,12 @@
+node_modules/
+www/
+out/
+*.log
+.DS_Store
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/google-services.json
+functions/node_modules/

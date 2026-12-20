@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kebijakan Privasi — Tamadien</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; color: #17312A; background: #F4F9F5; line-height: 1.6; }
+  h1 { font-size: 24px; } h2 { font-size: 18px; margin-top: 28px; }
+  .box { background: #fff; border: 1px solid #DCEBE1; border-radius: 16px; padding: 18px; margin: 14px 0; }
+  code { background: #E8F3EC; padding: 2px 6px; border-radius: 6px; font-size: 90%; }
+  a { color: #1F7A50; }
+</style>
+</head>
+<body>
+<h1>Kebijakan Privasi Tamadien</h1>
+<p>Terakhir diperbarui: 20 Desember 2026</p>
+
+<div class="box">
+  <b>Ringkasnya:</b> Tamadien menyimpan data keluarga (email orang tua, nama &amp; kode anak, laporan kegiatan, poin) di
+  <b>Firebase (Google Cloud)</b> agar orang tua dan anak bisa saling terhubung dari HP masing-masing. Kami tidak memasang iklan,
+  tidak menjual data, tidak melacak lokasi, dan tidak meminta kontak/galeri anak.
+</div>
+
+<h2>1. Siapa kami</h2>
+<p>Tamadien dikembangkan oleh <b>PT Almabrur Nadia Insani</b> (Sainstania Studio), Indonesia. Kontak: <a href="mailto:iankesuma@gmail.com">iankesuma@gmail.com</a>.</p>
+
+<h2>2. Data yang kami proses</h2>
+<ul>
+  <li><b>Akun orang tua:</b> alamat email dan kata sandi (disimpan terenkripsi oleh Firebase Authentication; kami tidak dapat membaca kata sandinya).</li>
+  <li><b>Profil anak:</b> nama panggilan, hewan pilihan, kode anak (8 karakter), poin dan pengalaman (XP).</li>
+  <li><b>Kegiatan:</b> daftar tugas keluarga, laporan kegiatan anak beserta status konfirmasi orang tua dan waktu lapor.</li>
+  <li><b>Token notifikasi (FCM):</b> ID perangkat acak untuk mengirim pemberitahuan (laporan baru, konfirmasi).</li>
+  <li><b>Data perangkat lokal:</b> di Mode Demo semua data hanya tersimpan di perangkat (localStorage).</li>
+</ul>
+<p>Kami <b>tidak</b> mengumpulkan: lokasi, foto, kontak, mikrofon, IMEI, maupun ID iklan.</p>
+
+<h2>3. Untuk apa data digunakan</h2>
+<p>Hanya untuk menjalankan fitur aplikasi: menautkan HP anak dengan orang tua, menampilkan laporan untuk dikonfirmasi, menghitung poin/XP hewan peliharaan, dan mengirim notifikasi terkait.</p>
+
+<h2>4. Penyimpanan &amp; keamanan</h2>
+<p>Data disimpan di <b>Google Firebase (Cloud Firestore &amp; Authentication)</b> dengan aturan keamanan per keluarga: setiap keluarga hanya dapat membaca/menulis datanya sendiri. Lalu lintas data terenkripsi TLS.</p>
+
+<h2>5. Berbagi data</h2>
+<p>Kami tidak menjual atau membagikan data ke pihak ketiga untuk iklan atau analitik. Pemroses layanan yang dipakai hanya Google Firebase sebagai penyedia infrastruktur.</p>
+
+<h2>6. Anak-anak</h2>
+<p>Aplikasi ditujukan untuk dipasang dan diatur oleh orang tua/dewasa. Anak masuk memakai kode yang dibuat orang tua dan tidak memberikan email atau data pribadi selain nama panggilan.</p>
+
+<h2>7. Menghapus data</h2>
+<p>Orang tua dapat menghapus profil anak kapan saja dari menu <b>Anak</b>. Untuk menghapus akun beserta seluruh data keluarga, kirim email ke kontak di atas dari alamat email akun Tamadien Anda; permintaan diproses maksimal 7 hari kerja.</p>
+
+<h2>8. Perubahan</h2>
+<p>Perubahan kebijakan akan diperbarui di halaman ini beserta tanggal pembaruannya.</p>
+</body>
+</html>

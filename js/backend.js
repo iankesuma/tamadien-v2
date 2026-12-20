@@ -1,0 +1,404 @@
+/* Tamadien — lapisan data.
+   Mode 'firebase' (Firebase Auth + Firestore) bila TD_CONFIG.FIREBASE sudah diisi,
+   selain itu Mode 'demo' (localStorage) supaya aplikasi bisa dicoba tanpa setup. */
+(function () {
+  'use strict';
+
+  var DEMO_KEY = 'td2_demo_v1';
+  var U = window.TD_UI;
+  var backend = {
+    mode: 'demo',
+    init: function () { return Promise.resolve(); },
+    onAuth: function () {},
+    subscribe: function () {},
+    parentRegister: function () {},
+    parentLogin: function () {},
+    childLogin: function () {},
+    logout: function () {},
+    createChild: function () {},
+    removeChild: function () {},
+    addTask: function () {},
+    removeTask: function () {},
+    reportTask: function () {},
+    decideReport: function () {},
+    savePushToken: function () {},
+    renameChild: function () {}
+  };
+
+  function errMsg(e) {
+    var c = (e && e.code) || '';
+    var map = {
+      'auth/email-already-in-use': 'Email ini sudah terdaftar. Silakan masuk.',
+      'auth/invalid-email': 'Format email tidak valid.',
+      'auth/weak-password': 'Kata sandi minimal 6 karakter.',
+      'auth/user-not-found': 'Akun tidak ditemukan.',
+      'auth/wrong-password': 'Kata sandi salah.',
+      'auth/invalid-credential': 'Email atau kata sandi salah.',
+      'auth/invalid-login-credentials': 'Email atau kata sandi salah.',
+      'auth/too-many-requests': 'Terlalu banyak percobaan. Coba lagi beberapa saat.',
+      'auth/network-request-failed': 'Tidak ada koneksi internet.',
+      'auth/operation-not-allowed': 'Metode login email belum diaktifkan di Firebase Console.',
+      'permission-denied': 'Akses ditolak. Periksa aturan Firestore.',
+      'unavailable': 'Layanan sedang tidak tersedia. Coba lagi.'
+    };
+    if (map[c]) return map[c];
+    var m = (e && e.message) || 'Terjadi kesalahan.';
+    if (m.indexOf('permission') >= 0) return 'Akses ditolak. Periksa aturan Firestore.';
+    return m;
+  }
+
+  /* ============================================================
+     MODE FIREBASE
+     ============================================================ */
+  function initFirebase() {
+    backend.mode = 'firebase';
+    var cfg = window.TD_CONFIG.FIREBASE;
+    if (!firebase.apps.length) firebase.initializeApp(cfg);
+    var auth = firebase.auth();
+    var db = firebase.firestore();
+    try { db.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) {}
+
+    var authCbs = [];
+    var subCbs = [];
+    var unsubs = [];
+    var curSession = null;
+    var state = { family: null, children: [], tasks: [], reports: [] };
+
+    function emitAuth(s) {
+      curSession = s;
+      authCbs.forEach(function (cb) { try { cb(s); } catch (e) { console.error(e); } });
+    }
+    function emitData() {
+      subCbs.forEach(function (cb) { try { cb(state); } catch (e) { console.error(e); } });
+    }
+    function stopSubs() {
+      unsubs.forEach(function (u) { try { u(); } catch (e) {} });
+      unsubs = [];
+      state = { family: null, children: [], tasks: [], reports: [] };
+    }
+
+    function childAuth() {
+      var s = firebase.initializeApp(cfg, 'td-child-creator-' + Date.now());
+      return s;
+    }
+    function childEmail(code) { return 'anak.' + String(code).toLowerCase() + '@tamadien.id'; }
+    function childPass(code) { return 'td-' + String(code).toLowerCase() + '-anak'; }
+
+    backend.init = function () {
+      return new Promise(function (resolve) {
+        auth.onAuthStateChanged(function (user) {
+          if (!user) { emitAuth(null); stopSubs(); return; }
+          // Orang tua: families/{uid} ada. Anak: users/{uid} ada.
+          db.doc('families/' + user.uid).get().then(function (fam) {
+            if (fam.exists) {
+              startFamily(user.uid, { role: 'parent', uid: user.uid, familyId: user.uid });
+              return;
+            }
+            return db.doc('users/' + user.uid).get().then(function (u) {
+              if (u.exists && u.data().role === 'child') {
+                startFamily(u.data().familyId, { role: 'child', uid: user.uid, familyId: u.data().familyId, childId: u.data().childId || user.uid });
+              } else {
+                emitAuth(null);
+              }
+            });
+          }).catch(function () { emitAuth(null); });
+        });
+        resolve();
+      });
+    };
+
+    function startFamily(fid, session) {
+      stopSubs();
+      curSession = session;
+      var base = db.collection('families').doc(fid);
+      if (session.role === 'parent') {
+        unsubs.push(base.onSnapshot(function (d) {
+          state.family = d.exists ? Object.assign({ id: d.id }, d.data()) : { id: fid };
+          emitData();
+        }));
+      } else {
+        state.family = { id: fid };
+      }
+      unsubs.push(base.collection('children').onSnapshot(function (qs) {
+        state.children = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        emitData();
+      }));
+      unsubs.push(base.collection('tasks').orderBy('createdAt', 'asc').onSnapshot(function (qs) {
+        state.tasks = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        emitData();
+      }));
+      unsubs.push(base.collection('reports').orderBy('createdAt', 'desc').limit(120).onSnapshot(function (qs) {
+        state.reports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        emitData();
+      }));
+      emitAuth(session);
+    }
+
+    backend.onAuth = function (cb) { authCbs.push(cb); if (curSession) cb(curSession); };
+    backend.subscribe = function (cb) {
+      subCbs.push(cb);
+      if (state.family || state.children.length || state.tasks.length) cb(state);
+    };
+
+    backend.parentRegister = function (email, pass) {
+      return auth.createUserWithEmailAndPassword(email, pass).then(function (cred) {
+        var uid = cred.user.uid;
+        var batch = db.batch();
+        batch.set(db.doc('families/' + uid), {
+          parentEmail: email, createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        window.TD_TASKS.SEED.forEach(function (t) {
+          batch.set(db.collection('families/' + uid + '/tasks').doc(), {
+            title: t.title, category: t.category, points: t.points,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        });
+        return batch.commit();
+      }).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.parentLogin = function (email, pass) {
+      return auth.signInWithEmailAndPassword(email, pass).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.childLogin = function (codeRaw) {
+      var code = String(codeRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length !== 8) return Promise.reject(new Error('Kode anak harus 8 karakter.'));
+      return auth.signInWithEmailAndPassword(childEmail(code), childPass(code)).catch(function (e) {
+        if ((e.code || '').indexOf('user-not-found') >= 0 || (e.code || '').indexOf('invalid') >= 0 || (e.code || '').indexOf('credential') >= 0) {
+          throw new Error('Kode anak tidak ditemukan. Periksa lagi kodenya.');
+        }
+        throw new Error(errMsg(e));
+      });
+    };
+
+    backend.logout = function () { stopSubs(); curSession = null; return auth.signOut(); };
+
+    backend.createChild = function (o) {
+      var s = curSession;
+      if (!s || s.role !== 'parent') return Promise.reject(new Error('Hanya orang tua.'));
+      var code = (o.code || U.genCode()).toUpperCase();
+      var sec = childAuth();
+      var secAuth = sec.auth();
+      return secAuth.createUserWithEmailAndPassword(childEmail(code), childPass(code)).then(function (cred) {
+        var cid = cred.user.uid;
+        var fid = s.familyId;
+        var batch = db.batch();
+        batch.set(db.doc('users/' + cid), { role: 'child', familyId: fid, childId: cid, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+        batch.set(db.doc('families/' + fid + '/children/' + cid), {
+          name: o.name, animal: o.animal, code: code,
+          xp: 0, points: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        return batch.commit().then(function () {
+          return secAuth.signOut();
+        }).then(function () { return sec.delete(); }).then(function () {
+          return { id: cid, code: code };
+        });
+      }).catch(function (e) {
+        try { sec.delete(); } catch (x) {}
+        throw new Error(errMsg(e));
+      });
+    };
+
+    backend.removeChild = function (childId) {
+      var fid = curSession.familyId;
+      return db.doc('families/' + fid + '/children/' + childId).delete().catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.renameChild = function (childId, name) {
+      var fid = curSession.familyId;
+      return db.doc('families/' + fid + '/children/' + childId).update({ name: name }).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.addTask = function (t) {
+      var fid = curSession.familyId;
+      return db.collection('families/' + fid + '/tasks').add({
+        title: t.title, category: t.category, points: Number(t.points), custom: true,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.removeTask = function (taskId) {
+      var fid = curSession.familyId;
+      return db.doc('families/' + fid + '/tasks/' + taskId).delete().catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.reportTask = function (childId, task) {
+      var fid = curSession.familyId;
+      var child = null;
+      state.children.forEach(function (c) { if (c.id === childId) child = c; });
+      return db.collection('families/' + fid + '/reports').add({
+        childId: childId, childName: child ? child.name : '',
+        taskId: task.id, title: task.title, category: task.category, points: Number(task.points) || 0,
+        status: 'pending', day: U.dayKey(), createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.decideReport = function (reportId, status) {
+      var fid = curSession.familyId;
+      var repRef = db.doc('families/' + fid + '/reports/' + reportId);
+      return db.runTransaction(function (tr) {
+        return tr.get(repRef).then(function (snap) {
+          if (!snap.exists) throw new Error('Laporan tidak ditemukan.');
+          var r = snap.data();
+          if (r.status !== 'pending') throw new Error('Laporan ini sudah diputuskan.');
+          tr.update(repRef, { status: status, decidedAt: firebase.firestore.FieldValue.serverTimestamp(), decidedBy: curSession.uid });
+          if (status === 'approved') {
+            tr.update(db.doc('families/' + fid + '/children/' + r.childId), {
+              xp: firebase.firestore.FieldValue.increment(r.points),
+              points: firebase.firestore.FieldValue.increment(r.points)
+            });
+          }
+        });
+      }).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    backend.savePushToken = function (token, role, uid) {
+      if (!curSession || !token) return Promise.resolve();
+      var fid = curSession.familyId;
+      return db.doc('families/' + fid + '/tokens/' + token).set({
+        role: role, uid: uid || curSession.uid, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(function () {});
+    };
+
+    return backend;
+  }
+
+  /* ============================================================
+     MODE DEMO (localStorage)
+     ============================================================ */
+  function initDemo() {
+    backend.mode = 'demo';
+    var authCbs = [], subCbs = [], state = null;
+
+    function load() {
+      try {
+        var raw = localStorage.getItem(DEMO_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return null;
+    }
+    function fresh() {
+      var s = { family: { id: 'demo', name: 'Keluarga Demo' }, children: [], tasks: [], reports: [], session: null };
+      window.TD_TASKS.SEED.forEach(function (t, i) {
+        s.tasks.push({ id: 't' + (i + 1), title: t.title, category: t.category, points: t.points, createdAt: Date.now() + i });
+      });
+      return s;
+    }
+    if (!state) state = load() || fresh();
+
+    function persist() {
+      try { localStorage.setItem(DEMO_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    function emit() {
+      var snap = { family: state.family, children: state.children, tasks: state.tasks, reports: state.reports };
+      subCbs.forEach(function (cb) { try { cb(snap); } catch (e) { console.error(e); } });
+    }
+    function emitAuth() {
+      var ses = state.session;
+      authCbs.forEach(function (cb) { try { cb(ses); } catch (e) { console.error(e); } });
+    }
+
+    backend.init = function () {
+      if (!load()) persist();
+      return Promise.resolve();
+    };
+    backend.onAuth = function (cb) { authCbs.push(cb); cb(state.session); };
+    backend.subscribe = function (cb) {
+      subCbs.push(cb);
+      emit();
+    };
+    backend.parentRegister = function (email, pass) {
+      if (!/^\S+@\S+\.\S+$/.test(email)) return Promise.reject(new Error('Format email tidak valid.'));
+      if (!pass || pass.length < 6) return Promise.reject(new Error('Kata sandi minimal 6 karakter.'));
+      state.family.parentEmail = email;
+      state.session = { role: 'parent', uid: 'demo-parent', familyId: 'demo' };
+      persist(); emitAuth(); emit();
+      return Promise.resolve();
+    };
+    backend.parentLogin = function (email, pass) {
+      if (!/^\S+@\S+\.\S+$/.test(email)) return Promise.reject(new Error('Format email tidak valid.'));
+      if (!pass || pass.length < 6) return Promise.reject(new Error('Kata sandi salah.'));
+      state.session = { role: 'parent', uid: 'demo-parent', familyId: 'demo' };
+      persist(); emitAuth(); emit();
+      return Promise.resolve();
+    };
+    backend.childLogin = function (codeRaw) {
+      var code = String(codeRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      var found = null;
+      state.children.forEach(function (c) { if (c.code === code) found = c; });
+      if (!found) return Promise.reject(new Error('Kode anak tidak ditemukan. Periksa lagi kodenya.'));
+      state.session = { role: 'child', uid: 'demo-' + found.id, familyId: 'demo', childId: found.id };
+      persist(); emitAuth(); emit();
+      return Promise.resolve();
+    };
+    backend.logout = function () {
+      state.session = null; persist(); emitAuth(); emit();
+      return Promise.resolve();
+    };
+    backend.createChild = function (o) {
+      var code = (o.code || U.genCode()).toUpperCase();
+      var c = { id: 'c' + Date.now().toString(36), name: o.name, animal: o.animal, code: code, xp: 0, points: 0, createdAt: Date.now() };
+      state.children.push(c);
+      persist(); emit();
+      return Promise.resolve({ id: c.id, code: code });
+    };
+    backend.removeChild = function (childId) {
+      state.children = state.children.filter(function (c) { return c.id !== childId; });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.renameChild = function (childId, name) {
+      state.children.forEach(function (c) { if (c.id === childId) c.name = name; });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.addTask = function (t) {
+      state.tasks.push({ id: 't' + Date.now().toString(36), title: t.title, category: t.category, points: Number(t.points), custom: true, createdAt: Date.now() });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.removeTask = function (taskId) {
+      state.tasks = state.tasks.filter(function (t) { return t.id !== taskId; });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.reportTask = function (childId, task) {
+      var child = null;
+      state.children.forEach(function (c) { if (c.id === childId) child = c; });
+      state.reports.unshift({
+        id: 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1000),
+        childId: childId, childName: child ? child.name : '', taskId: task.id, title: task.title,
+        category: task.category, points: Number(task.points) || 0, status: 'pending',
+        day: U.dayKey(), createdAt: Date.now()
+      });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.decideReport = function (reportId, status) {
+      var rep = null;
+      state.reports.forEach(function (r) { if (r.id === reportId) rep = r; });
+      if (!rep) return Promise.reject(new Error('Laporan tidak ditemukan.'));
+      if (rep.status !== 'pending') return Promise.reject(new Error('Laporan ini sudah diputuskan.'));
+      rep.status = status;
+      rep.decidedAt = Date.now();
+      if (status === 'approved') {
+        state.children.forEach(function (c) {
+          if (c.id === rep.childId) { c.xp = (c.xp || 0) + rep.points; c.points = (c.points || 0) + rep.points; }
+        });
+      }
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.savePushToken = function () { return Promise.resolve(); };
+    backend._reset = function () { state = fresh(); persist(); emitAuth(); emit(); };
+    return backend;
+  }
+
+  window.TD_BACKEND = function () {
+    if (window.TD_FIREBASE_READY && window.TD_FIREBASE_READY() && window.firebase) {
+      try { return initFirebase(); } catch (e) { console.error('Firebase gagal, fallback demo:', e); return initDemo(); }
+    }
+    return initDemo();
+  };
+})();

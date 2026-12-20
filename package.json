@@ -1,0 +1,21 @@
+{
+  "name": "tamadien",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Tamadien v2 — pendamping ibadah & kegiatan baik anak dengan verifikasi orang tua dan hewan peliharaan yang tumbuh.",
+  "type": "commonjs",
+  "scripts": {
+    "sync:web": "node sync_www.js",
+    "cap:sync": "npm run sync:web && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/push-notifications": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  }
+}

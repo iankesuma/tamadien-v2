@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isParent(fid) {
+      return signedIn() && request.auth.uid == fid
+        && exists(/databases/$(database)/documents/families/$(fid));
+    }
+    function isChildOf(fid) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId == fid
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'child';
+    }
+
+    // Indeks akun anak: { role:'child', familyId, childId }
+    match /users/{uid} {
+      allow read: if signedIn() && (
+        request.auth.uid == uid ||
+        (resource != null && isParent(resource.data.familyId))
+      );
+      allow create: if signedIn() && isParent(request.resource.data.familyId)
+        && request.resource.data.role == 'child';
+      allow update, delete: if false;
+    }
+
+    match /families/{fid} {
+      allow read, write: if signedIn() && request.auth.uid == fid;
+
+      match /children/{cid} {
+        allow read: if isParent(fid) || isChildOf(fid);
+        allow create, delete: if isParent(fid);
+        allow update: if isParent(fid)
+          || (isChildOf(fid) && request.auth.uid == cid
+              && request.resource.data.xp == resource.data.xp
+              && request.resource.data.points == resource.data.points);
+      }
+
+      match /tasks/{tid} {
+        allow read: if isParent(fid) || isChildOf(fid);
+        allow write: if isParent(fid);
+      }
+
+      match /reports/{rid} {
+        allow read: if isParent(fid) || isChildOf(fid);
+        allow create: if (isParent(fid) || isChildOf(fid))
+          && request.resource.data.status == 'pending'
+          && request.resource.data.childId is string
+          && request.resource.data.title is string
+          && request.resource.data.points is number
+          && request.resource.data.points >= 0 && request.resource.data.points <= 100
+          && request.resource.data.day is string;
+        allow update: if isParent(fid)
+          && request.resource.data.status in ['approved', 'rejected']
+          && resource.data.status == 'pending';
+        allow delete: if isParent(fid);
+      }
+
+      match /tokens/{token} {
+        allow read, write: if isParent(fid) || isChildOf(fid);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

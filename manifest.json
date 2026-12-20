@@ -1,0 +1,16 @@
+{
+  "name": "Tamadien — Tumbuhkan Kebaikan",
+  "short_name": "Tamadien",
+  "description": "Aplikasi keluarga: anak melaporkan kegiatan baik, orang tua mengonfirmasi, hewan peliharaan tumbuh dari telur hingga dewasa.",
+  "start_url": "index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F9F5",
+  "theme_color": "#F4F9F5",
+  "lang": "id",
+  "icons": [
+    { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

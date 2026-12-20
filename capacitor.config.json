@@ -1,0 +1,20 @@
+{
+  "appId": "id.tamadien.app",
+  "appName": "Tamadien",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    },
+    "LocalNotifications": {
+      "iconColor": "#2E9E6B"
+    }
+  }
+}

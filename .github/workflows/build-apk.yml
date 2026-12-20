@@ -1,0 +1,194 @@
+name: build-apk
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Read version
+        run: |
+          V=$(grep -m1 'versionName' android/app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/')
+          C=$(grep -m1 'versionCode' android/app/build.gradle | awk '{print $2}')
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "VCODE=$C" >> "$GITHUB_ENV"
+          echo "versi $V (code $C)"
+
+      - name: Inject Firebase config (opsional, dari secrets)
+        env:
+          FB_CFG: ${{ secrets.TD_FIREBASE_CONFIG }}
+          GS_JSON_B64: ${{ secrets.TD_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$FB_CFG" ]; then
+            printf '%s' "$FB_CFG" > firebase-web-config.json
+            python3 - <<'PY'
+          import json, re
+          cfg = json.load(open('firebase-web-config.json'))
+          p = 'js/config.js'
+          s = open(p).read()
+          block = json.dumps(cfg, indent=2)
+          s = re.sub(r'FIREBASE:\s*\{[^}]*\}', 'FIREBASE: ' + block, s, count=1)
+          open(p, 'w').write(s)
+          print('Firebase web config tertanam')
+          PY
+            rm -f firebase-web-config.json
+          else
+            echo "TD_FIREBASE_CONFIG belum diisi — build berjalan dalam Mode Demo."
+          fi
+          if [ -n "$GS_JSON_B64" ]; then
+            printf '%s' "$GS_JSON_B64" | base64 -d > android/app/google-services.json
+            echo "google-services.json tertanam (FCM aktif)"
+          else
+            echo "TD_GOOGLE_SERVICES_JSON_B64 belum diisi — push notification belum aktif."
+          fi
+
+      - name: Sync web assets to Android
+        run: |
+          node sync_www.js
+          mkdir -p android/app/src/main/assets/public
+          cp -r www/* android/app/src/main/assets/public/
+          ls -la android/app/src/main/assets/public/index.html
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Ensure Android SDK 36
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "$SDK/platforms/android-36" ]; then
+            yes | "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+
+      - name: Decode release keystore
+        id: ks
+        env:
+          KS_B64: ${{ secrets.TD_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/tamadien-release.p12"
+            echo "have=1" >> "$GITHUB_OUTPUT"
+            echo "keystore decoded"
+          else
+            echo "have=0" >> "$GITHUB_OUTPUT"
+            echo "no keystore secret, building debug only"
+          fi
+
+      - name: Gradle build
+        working-directory: android
+        env:
+          TD_KEYSTORE: ${{ steps.ks.outputs.have == '1' && format('{0}/tamadien-release.p12', runner.temp) || '' }}
+          TD_KEYSTORE_PASSWORD: ${{ secrets.TD_KEYSTORE_PASSWORD }}
+          TD_KEY_ALIAS: ${{ secrets.TD_KEY_ALIAS }}
+          TD_KEY_PASSWORD: ${{ secrets.TD_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.ks.outputs.have }}" = "1" ]; then
+            ./gradlew --no-daemon assembleDebug assembleRelease bundleRelease
+          else
+            ./gradlew --no-daemon assembleDebug
+          fi
+
+      - name: Collect APK + AAB
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/Tamadien-${VERSION}-debug.apk
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk out/Tamadien-${VERSION}-release.apk
+          fi
+          if [ -f android/app/build/outputs/bundle/release/app-release.aab ]; then
+            cp android/app/build/outputs/bundle/release/app-release.aab out/Tamadien-${VERSION}-release.aab
+          fi
+          ls -la out
+          sha256sum out/*
+
+      - name: Verify APK contents
+        run: |
+          python3 - <<'PY'
+          import zipfile, glob, hashlib, os
+          for apk in sorted(glob.glob('out/*.apk')):
+              z = zipfile.ZipFile(apk)
+              names = z.namelist()
+              assert 'assets/public/index.html' in names, 'index.html missing in ' + apk
+              assert 'assets/public/js/app.js' in names, 'js/app.js missing in ' + apk
+              assert 'assets/public/vendor/firebase-app-compat.js' in names, 'vendor firebase missing in ' + apk
+              assert 'assets/public/images/icon.svg' in names, 'icon missing in ' + apk
+              man = z.read('AndroidManifest.xml')
+              assert 'id.tamadien.app'.encode('utf-16-le') in man, 'package id missing'
+              print(apk, os.path.getsize(apk), 'bytes, entries', len(names),
+                    'sha256', hashlib.sha256(open(apk, 'rb').read()).hexdigest()[:16])
+          print('APK verification OK')
+          PY
+          AAPT=$(ls -d /usr/local/lib/android/sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
+          for apk in out/*.apk; do
+            echo "--- badging $apk"
+            BADGING=$("$AAPT" dump badging "$apk")
+            echo "$BADGING" | grep -E "^package:|^application:|^launchable-activity:|^sdkVersion:|^targetSdkVersion:" | head -6
+            echo "$BADGING" | grep -q "targetSdkVersion:'36'" || { echo "targetSdkVersion harus 36 untuk Play Store"; exit 1; }
+          done
+          APKSIGNER=$(ls -d /usr/local/lib/android/sdk/build-tools/*/apksigner 2>/dev/null | tail -1)
+          if [ -n "$APKSIGNER" ]; then
+            for apk in out/*.apk; do
+              echo "--- signature $apk"
+              CERTS=$("$APKSIGNER" verify --print-certs "$apk")
+              echo "$CERTS" | grep -E "Signer #1 certificate DN|Verified using v[0-9]" | head -6
+              if [ "$apk" = "out/Tamadien-${VERSION}-release.apk" ]; then
+                echo "$CERTS" | grep -q "CN=Android Debug" && { echo "release APK ditandatangani debug key — bukan untuk Play"; exit 1; }
+              fi
+            done
+          fi
+
+      - name: Verify AAB (Play Store)
+        run: |
+          AAB=out/Tamadien-${VERSION}-release.aab
+          if [ ! -f "$AAB" ]; then echo "AAB tidak terbentuk (keystore ada?)"; exit 1; fi
+          python3 - <<'PY'
+          import zipfile, hashlib, os, glob
+          aab = glob.glob('out/*.aab')[0]
+          z = zipfile.ZipFile(aab)
+          n = z.namelist()
+          assert 'BundleConfig.pb' in n, 'BundleConfig.pb missing'
+          assert 'base/manifest/AndroidManifest.xml' in n, 'base manifest missing'
+          assert 'base/assets/public/index.html' in n, 'web assets missing'
+          print(aab, os.path.getsize(aab), 'bytes, entries', len(n),
+                'sha256', hashlib.sha256(open(aab, 'rb').read()).hexdigest())
+          print('AAB verification OK')
+          PY
+          jarsigner -verify -verbose:summary "$AAB" | tail -3
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tamadien-${VERSION}-apk
+          path: out/*
+          if-no-files-found: error
+
+      - name: Publish release
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete "v${VERSION}-apk" --yes 2>/dev/null || true
+          gh release create "v${VERSION}-apk" out/* \
+            --title "Tamadien ${VERSION} — APK + AAB" \
+            --notes "Tamadien v${VERSION}: orang tua & anak terhubung lewat Firebase (login, sinkron, notifikasi), hewan peliharaan tumbuh telur→bayi→remaja→dewasa. targetSdk 36, siap Play Console. Build otomatis dari commit ${{ github.sha }}."
