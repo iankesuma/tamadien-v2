@@ -239,16 +239,26 @@
       return db.doc('families/' + fid + '/tasks/' + taskId).delete().catch(function (e) { throw new Error(errMsg(e)); });
     };
 
-    backend.reportTask = function (childId, task) {
+    /* lapor banyak kegiatan sekaligus → satu batchId, satu batch write (1 notifikasi ke orang tua) */
+    backend.reportTasks = function (childId, tasks) {
+      if (!tasks || !tasks.length) return Promise.resolve('');
       var fid = curSession.familyId;
       var child = null;
       state.children.forEach(function (c) { if (c.id === childId) child = c; });
-      return db.collection('families/' + fid + '/reports').add({
-        childId: childId, childName: child ? child.name : '',
-        taskId: task.id, title: task.title, category: task.category, points: Number(task.points) || 0,
-        status: 'pending', day: U.dayKey(), createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      }).catch(function (e) { throw new Error(errMsg(e)); });
+      var batchId = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      var batch = db.batch();
+      var col = db.collection('families/' + fid + '/reports');
+      tasks.forEach(function (task) {
+        batch.set(col.doc(), {
+          childId: childId, childName: child ? child.name : '',
+          taskId: task.id, title: task.title, category: task.category, points: Number(task.points) || 0,
+          status: 'pending', day: U.dayKey(), createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          batchId: batchId, batchCount: tasks.length
+        });
+      });
+      return batch.commit().then(function () { return batchId; }).catch(function (e) { throw new Error(errMsg(e)); });
     };
+    backend.reportTask = function (childId, task) { return backend.reportTasks(childId, [task]); };
 
     backend.decideReport = function (reportId, status) {
       var fid = curSession.familyId;
@@ -379,18 +389,24 @@
       persist(); emit();
       return Promise.resolve();
     };
-    backend.reportTask = function (childId, task) {
+    backend.reportTasks = function (childId, tasks) {
+      if (!tasks || !tasks.length) return Promise.resolve('');
       var child = null;
       state.children.forEach(function (c) { if (c.id === childId) child = c; });
-      state.reports.unshift({
-        id: 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1000),
-        childId: childId, childName: child ? child.name : '', taskId: task.id, title: task.title,
-        category: task.category, points: Number(task.points) || 0, status: 'pending',
-        day: U.dayKey(), createdAt: Date.now()
+      var batchId = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      var ts = Date.now();
+      tasks.forEach(function (task, i) {
+        state.reports.unshift({
+          id: 'r' + ts.toString(36) + i + Math.floor(Math.random() * 100),
+          childId: childId, childName: child ? child.name : '', taskId: task.id, title: task.title,
+          category: task.category, points: Number(task.points) || 0, status: 'pending',
+          day: U.dayKey(), createdAt: ts, batchId: batchId, batchCount: tasks.length
+        });
       });
       persist(); emit();
-      return Promise.resolve();
+      return Promise.resolve(batchId);
     };
+    backend.reportTask = function (childId, task) { return backend.reportTasks(childId, [task]); };
     backend.decideReport = function (reportId, status) {
       var rep = null;
       state.reports.forEach(function (r) { if (r.id === reportId) rep = r; });

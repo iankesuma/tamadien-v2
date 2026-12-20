@@ -548,3 +548,28 @@ a { color: var(--green-d); }
   #ac-grid .animal-prev { width: 50px; height: 56px; }
   #ac-grid .animal-name { font-size: 10.5px; }
 }
+
+
+/* ================= lapor & setujui sekaligus (v2.0.5) ================= */
+.task-bar {
+  position: sticky; bottom: 8px; z-index: 6;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #fff; border: 1.5px solid var(--line); border-radius: 16px;
+  padding: 8px 10px; margin: 0 0 10px; box-shadow: 0 6px 18px rgba(20, 60, 40, .10);
+}
+.task-bar .bulk-all { min-height: 40px; padding: 0 4px; font-size: 12.5px; }
+.task-bar .btn { min-height: 40px; white-space: nowrap; }
+.task-check { flex: none; width: 30px; height: 30px; min-height: 30px; font-size: 15px; margin-right: 2px; }
+.task-check-space { flex: none; width: 30px; height: 30px; margin-right: 2px; }
+.task-card.sel { border-color: var(--green); background: #F3FBF6; }
+.task-pending { opacity: .72; }
+.task-pts { display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: 13.5px; color: var(--green-d); line-height: 1.1; }
+.task-pts small { font-weight: 400; font-size: 9.5px; color: var(--muted); }
+.rej-note { color: var(--red, #C8413A); font-weight: 600; }
+.batch-list { list-style: none; margin: 6px 0 10px; padding: 0; max-height: 34dvh; overflow-y: auto; }
+.batch-list li { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
+.batch-list li:last-child { border-bottom: 0; }
+.batch-list .lp-ico { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+.batch-list b { margin-left: auto; color: var(--green-d); font-size: 12.5px; }
+.bulk-actions { display: flex; align-items: center; gap: 6px; }
+.bulk-bar { flex-wrap: wrap; }

@@ -21,6 +21,7 @@
   var flashTask = null;
   var bulkSel = {};
   var bulkChild = 'all';
+  var childSel = {};
 
   function sfx(name) { if (window.TD_SFX) window.TD_SFX.play(name); }
 
@@ -164,7 +165,7 @@
     if (!s) {
       data = { family: null, children: [], tasks: [], reports: [] };
       seenPending = {}; seenDecision = {}; firstData = true;
-      lastPoints = null; lastPhase = {}; chipPop = false; petJump = false; flashTask = null; bulkSel = {}; bulkChild = 'all';
+      lastPoints = null; lastPhase = {}; chipPop = false; petJump = false; flashTask = null; bulkSel = {}; bulkChild = 'all'; childSel = {};
       show('scr-role');
       return;
     }
@@ -254,36 +255,60 @@
 
   function detect() {
     if (!session) return;
-    var now = Date.now();
-    data.reports.forEach(function (r) {
-      if (session.role === 'parent' && r.status === 'pending') {
-        if (!seenPending[r.id]) {
+    var recent = function (ts) { return ts >= appStart - 5000 || !ts; };
+    if (session.role === 'parent') {
+      var fresh = [];
+      data.reports.forEach(function (r) {
+        if (r.status === 'pending' && !seenPending[r.id]) {
           seenPending[r.id] = 1;
-          if (!firstData && (tsOf(r.createdAt) >= appStart - 5000 || !tsOf(r.createdAt))) {
-            if (window.TD_NOTIFY) window.TD_NOTIFY.local('Laporan baru dari ' + (r.childName || 'anak'), r.title + ' (+' + r.points + ' poin)', { reportId: r.id });
-            U.toast('📩 ' + (r.childName || 'Anak') + ' melapor: ' + r.title, 'ok');
-            sfx('receive');
-          }
+          if (!firstData && recent(tsOf(r.createdAt))) fresh.push(r);
         }
-      }
-      if (session.role === 'child' && r.childId === session.childId && r.status !== 'pending') {
-        var key = r.id + ':' + r.status;
-        if (!seenDecision[key]) {
-          seenDecision[key] = 1;
-          if (!firstData && (tsOf(r.decidedAt) >= appStart - 5000 || !tsOf(r.decidedAt))) {
-            if (r.status === 'approved') {
-              sfx('approve');
-              U.toast('Alhamdulillah! ' + r.title + ' disetujui. +' + r.points + ' poin 🎉', 'ok');
-              celebrate(r);
-              if (window.TD_NOTIFY) window.TD_NOTIFY.local('Disetujui! 🎉', r.title + ' — +' + r.points + ' poin untuk ' + (childById(session.childId) || {}).name, {});
-            } else {
-              sfx('reject');
-              U.toast('Laporan "' + r.title + '" belum disetujui orang tua.', 'warn');
-            }
-          }
+      });
+      if (fresh.length) {
+        var total = fresh.reduce(function (a, r) { return a + (r.points || 0); }, 0);
+        var names = [];
+        fresh.forEach(function (r) { var n = r.childName || 'Anak'; if (names.indexOf(n) < 0) names.push(n); });
+        var who = names.join(', ');
+        if (fresh.length === 1) {
+          if (window.TD_NOTIFY) window.TD_NOTIFY.local('Laporan baru dari ' + who, fresh[0].title + ' (+' + fresh[0].points + ' poin)', { reportId: fresh[0].id });
+          U.toast('📩 ' + who + ' melapor: ' + fresh[0].title, 'ok');
+        } else {
+          if (window.TD_NOTIFY) window.TD_NOTIFY.local('📩 ' + fresh.length + ' laporan dari ' + who, 'Total +' + total + ' poin menunggu konfirmasimu', { batchId: fresh[0].batchId || '' });
+          U.toast('📩 ' + fresh.length + ' laporan dari ' + who + ' · +' + total + ' poin', 'ok');
         }
+        sfx('receive');
       }
+      return;
+    }
+    if (session.role !== 'child') return;
+    var ok = [], no = [];
+    data.reports.forEach(function (r) {
+      if (r.childId !== session.childId || r.status === 'pending') return;
+      var key = r.id + ':' + r.status;
+      if (seenDecision[key]) return;
+      seenDecision[key] = 1;
+      if (firstData || !recent(tsOf(r.decidedAt))) return;
+      if (r.status === 'approved') ok.push(r); else no.push(r);
     });
+    if (ok.length) {
+      var pts = ok.reduce(function (a, r) { return a + (r.points || 0); }, 0);
+      var ch = childById(session.childId) || {};
+      sfx('approve');
+      if (ok.length === 1) {
+        U.toast('Alhamdulillah! ' + ok[0].title + ' disetujui. +' + ok[0].points + ' poin 🎉', 'ok');
+        if (window.TD_NOTIFY) window.TD_NOTIFY.local('Disetujui! 🎉', ok[0].title + ' — +' + ok[0].points + ' poin untuk ' + (ch.name || 'anakmu'), {});
+        celebrate(ok[0]);
+      } else {
+        U.toast('Alhamdulillah! ' + ok.length + ' kegiatan disetujui. +' + pts + ' poin 🎉', 'ok');
+        if (window.TD_NOTIFY) window.TD_NOTIFY.local('Disetujui! 🎉', ok.length + ' kegiatan disetujui — +' + pts + ' poin untuk ' + (ch.name || 'anakmu'), {});
+        celebrate({ title: ok.length + ' kegiatan', points: pts });
+      }
+    }
+    if (no.length) {
+      sfx('reject');
+      if (no.length === 1) U.toast('Laporan "' + no[0].title + '" belum disetujui orang tua.', 'warn');
+      else U.toast(no.length + ' laporan belum disetujui orang tua.', 'warn');
+    }
   }
 
   /* ---------- render utama ---------- */
@@ -360,10 +385,7 @@
         '<div class="rep-points">+' + (r.points || 0) + '<small>poin</small></div>' +
       '</div>' +
       (pending
-        ? '<div class="rep-actions">' +
-            '<button class="btn btn-ghost btn-sm" data-dec="rejected" data-id="' + esc(r.id) + '">Tolak</button>' +
-            '<button class="btn btn-primary btn-sm" data-dec="approved" data-id="' + esc(r.id) + '">✓ Setujui</button>' +
-          '</div>'
+        ? '<div class="rep-status"><span class="muted small-note">' + (sel ? '✓ Dipilih untuk disetujui' : 'Centang lalu setujui sekaligus di atas') + '</span></div>'
         : '<div class="rep-status">' + statusPill(r.status) + '</div>') +
       '</article>';
   }
@@ -411,9 +433,12 @@
         '<button class="bulk-all' + (allSelected ? ' on' : '') + '" data-bulk-all="1" role="checkbox" aria-checked="' + (allSelected ? 'true' : 'false') + '">' +
           '<span class="bulk-check' + (allSelected ? ' on' : '') + '">✓</span> Pilih semua' + (bulkChild === 'all' ? '' : ' (' + esc(pend.length ? pend[0].childName : '') + ')') +
         '</button>' +
-        '<button class="btn btn-primary btn-sm" data-bulk-approve="1"' + (selIds.length ? '' : ' disabled') + '>' +
-          '✓ Setujui' + (selIds.length ? ' ' + selIds.length + ' (+' + selPts + ' poin)' : ' terpilih') +
-        '</button>' +
+        '<div class="bulk-actions">' +
+          '<button class="btn btn-ghost btn-sm" data-bulk-reject="1"' + (selIds.length ? '' : ' disabled') + '>✕ Tolak' + (selIds.length ? ' ' + selIds.length : '') + '</button>' +
+          '<button class="btn btn-primary btn-sm" data-bulk-approve="1"' + (selIds.length ? '' : ' disabled') + '>' +
+            '✓ Setujui' + (selIds.length ? ' ' + selIds.length + ' (+' + selPts + ' poin)' : ' terpilih') +
+          '</button>' +
+        '</div>' +
       '</div>';
       h += '<div class="list">' + pend.map(function (r) { return reportCardParent(r, true); }).join('') + '</div>';
     }
@@ -524,7 +549,7 @@
   function htmlChildTasks() {
     var c = childById(session.childId) || { id: session.childId, name: 'Anak' };
     var h = '<div class="page page-child">';
-    h += '<section class="hero hero-child"><div class="hero-row"><div><h2>Kegiatan Baik</h2><p>Pilih kegiatan yang sudah kamu lakukan hari ini.</p></div><div class="hero-emoji">✅</div></div></section>';
+    h += '<section class="hero hero-child"><div class="hero-row"><div><h2>Kegiatan Baik</h2><p>Centang kegiatan yang sudah kamu lakukan hari ini, lalu laporkan sekaligus.</p></div><div class="hero-emoji">✅</div></div></section>';
     h += '<div class="chips">' +
       '<button class="chip' + (view.cat === 'all' ? ' active' : '') + '" data-cat="all">Semua</button>' +
       window.TD_TASKS.CATS.map(function (cat) {
@@ -534,22 +559,43 @@
     // kegiatan yang sudah disetujui hari ini pindah ke tab Riwayat
     var list = allCat.filter(function (t) { var st = statusOfTask(c.id, t.id); return !(st && st.status === 'approved'); });
     var doneToday = allCat.length - list.length;
+    // buang pilihan yang tidak layak lagi
+    var selectable = list.filter(function (t) { var st = statusOfTask(c.id, t.id); return !(st && st.status === 'pending'); });
+    Object.keys(childSel).forEach(function (id) {
+      var ok = selectable.some(function (t) { return t.id === id; });
+      if (!ok) delete childSel[id];
+    });
+    var selIds = selectable.filter(function (t) { return childSel[t.id]; }).map(function (t) { return t.id; });
+    var selPts = selectable.reduce(function (a, t) { return a + (childSel[t.id] ? (t.points || 0) : 0); }, 0);
     if (doneToday > 0) {
       h += '<div class="card done-note"><b>✅ ' + doneToday + ' kegiatan sudah disetujui hari ini</b>' +
         '<small>Lihat di tab <button class="link-btn" data-tab-go="history">Riwayat</button>.</small></div>';
+    }
+    if (selectable.length) {
+      var allSel = selIds.length === selectable.length && selectable.length > 0;
+      h += '<div class="task-bar">' +
+        '<button class="bulk-all' + (allSel ? ' on' : '') + '" data-call="1" type="button" role="checkbox" aria-checked="' + (allSel ? 'true' : 'false') + '">' +
+          '<span class="bulk-check' + (allSel ? ' on' : '') + '">✓</span> Pilih semua' +
+        '</button>' +
+        '<button class="btn btn-primary btn-sm" data-report-batch="1" type="button"' + (selIds.length ? '' : ' disabled') + '>' +
+          '📨 Laporkan' + (selIds.length ? ' ' + selIds.length + ' (+' + selPts + ' poin)' : '') +
+        '</button>' +
+      '</div>';
     }
     h += '<div class="list">';
     list.forEach(function (t) {
       var st = statusOfTask(c.id, t.id);
       var cat = window.TD_TASKS.cat(t.category);
-      var action = '';
-      if (st && st.status === 'pending') action = '<span class="pill pill-wait">⏳ Menunggu</span>';
-      else if (st && st.status === 'rejected') action = '<button class="btn btn-ghost btn-sm" data-report="' + esc(t.id) + '">Lapor ulang</button>';
-      else action = '<button class="btn btn-primary btn-sm" data-report="' + esc(t.id) + '">Lapor</button>';
-      h += '<div class="card task-card' + (st && st.status === 'approved' ? ' done' : '') + (flashTask && flashTask.id === t.id && (Date.now() - flashTask.at < 1500) ? ' flash' : '') + '">' +
+      var pending = !!(st && st.status === 'pending');
+      var sel = !pending && !!childSel[t.id];
+      var right;
+      if (pending) right = '<span class="pill pill-wait">⏳ Menunggu</span>';
+      else right = '<span class="task-pts">+' + t.points + '<small>poin</small></span>';
+      h += '<div class="card task-card' + (sel ? ' sel' : '') + (pending ? ' task-pending' : '') + (flashTask && flashTask.id === t.id && (Date.now() - flashTask.at < 1500) ? ' flash' : '') + '">' +
+        (pending ? '<span class="task-check-space"></span>' : '<button class="bulk-check task-check' + (sel ? ' on' : '') + '" data-csel="' + esc(t.id) + '" type="button" role="checkbox" aria-checked="' + (sel ? 'true' : 'false') + '" aria-label="Pilih ' + esc(t.title) + '">✓</button>') +
         '<span class="task-cat" style="background:' + cat.color + '">' + cat.icon + '</span>' +
-        '<div class="task-main"><b>' + esc(t.title) + '</b><small>' + cat.name + ' · +' + t.points + ' poin</small></div>' +
-        '<div class="task-act">' + action + '</div></div>';
+        '<div class="task-main"><b>' + esc(t.title) + '</b><small>' + cat.name + (st && st.status === 'rejected' ? ' · <span class="rej-note">ditolak, lapor ulang</span>' : '') + '</small></div>' +
+        '<div class="task-act">' + right + '</div></div>';
     });
     if (!list.length) h += '<div class="empty"><div class="empty-ico">🎉</div><b>' + (doneToday > 0 ? 'Semua kegiatan di sini sudah kamu selesaikan!' : 'Belum ada tugas di kategori ini.') + '</b><p>' + (doneToday > 0 ? 'Laporan yang disetujui orang tua ada di tab Riwayat.' : 'Minta orang tua menambah tugas di aplikasinya.') + '</p></div>';
     h += '</div></div>';
@@ -640,6 +686,37 @@
     });
   }
 
+  function rejectSelected() {
+    var pend = data.reports.filter(function (r) { return r.status === 'pending' && bulkSel[r.id]; });
+    if (!pend.length) return;
+    var names = [];
+    pend.forEach(function (r) { var n = r.childName || 'Anak'; if (names.indexOf(n) < 0) names.push(n); });
+    U.confirmDialog('Tolak ' + pend.length + ' laporan?',
+      'Laporan berikut belum disetujui untuk ' + names.join(', ') + '. Anak bisa melapor ulang nanti.',
+      'Tolak Semua', 'Batal').then(function (ok) {
+      if (!ok) return;
+      var remaining = pend.slice(), done = 0, fail = 0;
+      function next() {
+        if (!remaining.length) {
+          if (done) { sfx('reject'); U.toast(done + ' laporan ditolak' + (fail ? ' · ' + fail + ' gagal' : ''), 'warn'); }
+          else { sfx('reject'); U.toast('Gagal menolak laporan.', 'err'); }
+          render();
+          return;
+        }
+        var r = remaining.shift();
+        B.decideReport(r.id, 'rejected').then(function () {
+          done++; delete bulkSel[r.id];
+          next();
+        }).catch(function (e) {
+          fail++;
+          console.warn('bulk reject gagal', r.id, e && e.message);
+          next();
+        });
+      }
+      next();
+    });
+  }
+
   function bindParentActions(v) {
     $all('[data-bulk]', v).forEach(function (b) {
       b.addEventListener('click', function (e) {
@@ -668,6 +745,9 @@
     });
     $all('[data-bulk-approve]', v).forEach(function (b) {
       b.addEventListener('click', function () { approveSelected(); });
+    });
+    $all('[data-bulk-reject]', v).forEach(function (b) {
+      b.addEventListener('click', function () { rejectSelected(); });
     });
     $all('[data-dec]', v).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -753,34 +833,70 @@
     $all('[data-cat]', v).forEach(function (b) {
       b.addEventListener('click', function () { sfx('tap'); view.cat = b.dataset.cat; render(); });
     });
-    $all('[data-report]', v).forEach(function (b) {
+    $all('[data-csel]', v).forEach(function (b) {
       b.addEventListener('click', function () {
-        var tid = b.dataset.report;
-        var t = null;
-        data.tasks.forEach(function (x) { if (x.id === tid) t = x; });
-        if (!t) return;
-        var c = childById(session.childId) || { id: session.childId, name: 'Anak' };
-        if (statusOfTask(c.id, t.id) && statusOfTask(c.id, t.id).status === 'pending') { sfx('tap'); U.toast('Laporan ini masih menunggu konfirmasi.'); return; }
-        sfx('pop');
-        U.modal('<div class="confirm-emoji">' + window.TD_TASKS.cat(t.category).icon + '</div>' +
-          '<p class="modal-text center">Kamu sudah melakukan <b>' + esc(t.title) + '</b>?</p>' +
-          '<p class="modal-text center muted">Orang tua akan mengonfirmasi. Jika disetujui, kamu dapat <b>+' + t.points + ' poin</b>.</p>' +
-          '<div class="modal-actions"><button class="btn btn-ghost" data-close="1">Belum</button><button class="btn btn-primary" id="rp-ok">Ya, sudah! 🎉</button></div>', {
-          title: 'Laporkan kegiatan',
-          onOpen: function (card) {
-            card.querySelector('#rp-ok').addEventListener('click', function () {
-              B.reportTask(c.id, t).then(function () {
-                U.closeModal();
-                flashTask = { id: t.id, at: Date.now() };
-                sfx('send');
-                U.toast('Laporan terkirim! Tunggu konfirmasi orang tua 💌', 'ok');
-                if (view.tab === 'tasks') render();
-                else if (view.tab === 'home') render();
-              }).catch(function (e) { U.toast(e.message || 'Gagal mengirim', 'err'); });
-            });
-          }
-        });
+        var id = b.dataset.csel;
+        if (childSel[id]) delete childSel[id]; else childSel[id] = 1;
+        sfx(childSel[id] ? 'check' : 'tap');
+        var st = $('#view').scrollTop;
+        render();
+        $('#view').scrollTop = st;
       });
+    });
+    $all('[data-call]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var c = childById(session.childId) || { id: session.childId };
+        var list = data.tasks.filter(function (t) {
+          if (view.cat !== 'all' && t.category !== view.cat) return false;
+          var st = statusOfTask(c.id, t.id);
+          return !(st && (st.status === 'approved' || st.status === 'pending'));
+        });
+        var allSel = list.length > 0 && list.every(function (t) { return childSel[t.id]; });
+        list.forEach(function (t) { if (allSel) delete childSel[t.id]; else childSel[t.id] = 1; });
+        sfx('tap');
+        var st = $('#view').scrollTop;
+        render();
+        $('#view').scrollTop = st;
+      });
+    });
+    $all('[data-report-batch]', v).forEach(function (b) {
+      b.addEventListener('click', function () { openBatchReport(); });
+    });
+  }
+
+  /* ---------- lapor banyak kegiatan sekaligus ---------- */
+  function openBatchReport() {
+    var c = childById(session.childId) || { id: session.childId, name: 'Anak' };
+    var tasks = data.tasks.filter(function (t) { return childSel[t.id]; });
+    if (!tasks.length) return;
+    var total = tasks.reduce(function (a, t) { return a + (t.points || 0); }, 0);
+    sfx('pop');
+    var rows = tasks.map(function (t) {
+      var cat = window.TD_TASKS.cat(t.category);
+      return '<li><span class="lp-ico" style="background:' + cat.color + '">' + cat.icon + '</span>' + esc(t.title) + '<b>+' + t.points + '</b></li>';
+    }).join('');
+    U.modal('<p class="modal-text center">Kamu sudah melakukan <b>' + tasks.length + ' kegiatan</b> ini?</p>' +
+      '<ul class="batch-list">' + rows + '</ul>' +
+      '<p class="modal-text center muted">Orang tua akan menerima <b>1 notifikasi</b> untuk ' + tasks.length + ' laporan ini. Jika disetujui, kamu dapat <b>+' + total + ' poin</b>.</p>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" data-close="1">Belum</button><button class="btn btn-primary" id="rp-ok">Ya, laporkan! 📨</button></div>', {
+      title: 'Laporkan ' + tasks.length + ' kegiatan',
+      onOpen: function (card) {
+        card.querySelector('#rp-ok').addEventListener('click', function () {
+          var btn = card.querySelector('#rp-ok');
+          btn.disabled = true;
+          B.reportTasks(c.id, tasks).then(function () {
+            U.closeModal();
+            flashTask = { id: tasks[0].id, at: Date.now() };
+            childSel = {};
+            sfx('send');
+            U.toast(tasks.length + ' laporan terkirim! Tunggu konfirmasi orang tua 💌', 'ok');
+            render();
+          }).catch(function (e) {
+            btn.disabled = false;
+            U.toast(e.message || 'Gagal mengirim', 'err');
+          });
+        });
+      }
     });
   }
 

@@ -33,28 +33,55 @@ async function sendToRole(fid, role, title, body, data) {
   await Promise.all(bad.map((t) => db.doc(`families/${fid}/tokens/${t}`).delete().catch(() => {})));
 }
 
+/* ---- debounce per batchId: 1 laporan batch (anak centang banyak) = 1 push ---- */
+const pendingReports = new Map();   // key -> { fid, kind, items:[], timer }
+const FLUSH_MS = 2500;
+
+function schedule(fid, key, kind, item) {
+  const k = `${fid}|${kind}|${key}`;
+  let g = pendingReports.get(k);
+  if (!g) { g = { fid, kind, items: [], timer: null }; pendingReports.set(k, g); }
+  g.items.push(item);
+  if (g.timer) clearTimeout(g.timer);
+  g.timer = setTimeout(() => { pendingReports.delete(k); flush(g).catch((e) => console.error('flush gagal', e)); }, FLUSH_MS);
+}
+
+async function flush(g) {
+  const first = g.items[0];
+  const n = g.items.length;
+  const total = g.items.reduce((a, x) => a + (Number(x.points) || 0), 0);
+  if (g.kind === 'report') {
+    const title = n === 1 ? `Laporan baru dari ${first.childName || 'anak'}` : `📩 ${n} laporan dari ${first.childName || 'anak'}`;
+    const body = n === 1 ? `${first.title} (+${first.points} poin)` : `Total +${total} poin menunggu konfirmasimu — buka Tamadien`;
+    await sendToRole(g.fid, 'parent', title, body, { type: 'report', batchId: first.batchId || '', count: String(n) });
+    return;
+  }
+  const ok = g.items.filter((x) => x.status === 'approved');
+  const no = g.items.filter((x) => x.status !== 'approved');
+  if (ok.length) {
+    const okTotal = ok.reduce((a, x) => a + (Number(x.points) || 0), 0);
+    const title = 'Disetujui! 🎉';
+    const body = ok.length === 1 ? `${ok[0].title} — +${ok[0].points} poin` : `${ok.length} kegiatan disetujui — +${okTotal} poin`;
+    await sendToRole(g.fid, 'child', title, `${body} untuk hewan peliharaanmu!`, { type: 'decision', status: 'approved', count: String(ok.length) });
+  }
+  if (no.length) {
+    const body = no.length === 1 ? `${no[0].title} belum disetujui. Coba lapor ulang ya.` : `${no.length} laporan belum disetujui. Coba lapor ulang ya.`;
+    await sendToRole(g.fid, 'child', 'Belum disetujui', body, { type: 'decision', status: 'rejected', count: String(no.length) });
+  }
+}
+
 exports.onReportCreated = onDocumentCreated('families/{fid}/reports/{rid}', async (event) => {
   const r = (event.data && event.data.data()) || {};
   if (r.status !== 'pending') return;
-  await sendToRole(
-    event.params.fid,
-    'parent',
-    `Laporan baru dari ${r.childName || 'anak'}`,
-    `${r.title} (+${r.points} poin) — buka Tamadien untuk konfirmasi`,
-    { reportId: event.params.rid, type: 'report' }
-  );
+  // kunci = batchId; laporan tanpa batchId memakai id-nya sendiri (langsung flush)
+  schedule(event.params.fid, r.batchId || event.params.rid, 'report', { ...r, points: Number(r.points) || 0 });
 });
 
 exports.onReportDecided = onDocumentUpdated('families/{fid}/reports/{rid}', async (event) => {
   const before = (event.data.before && event.data.before.data()) || {};
   const after = (event.data.after && event.data.after.data()) || {};
   if (before.status === after.status || after.status === 'pending') return;
-  const ok = after.status === 'approved';
-  await sendToRole(
-    event.params.fid,
-    'child',
-    ok ? 'Disetujui! 🎉' : 'Belum disetujui',
-    ok ? `${after.title} — +${after.points} poin untuk hewan peliharaanmu!` : `${after.title} belum disetujui. Coba lapor ulang ya.`,
-    { reportId: event.params.rid, type: 'decision', status: after.status }
-  );
+  schedule(event.params.fid, after.batchId || `dec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, 'decision', {
+    title: after.title, points: Number(after.points) || 0, status: after.status
+  });
 });
