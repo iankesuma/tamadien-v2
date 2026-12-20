@@ -192,7 +192,7 @@
         var key = r.id + ':' + r.status;
         if (!seenDecision[key]) {
           seenDecision[key] = 1;
-          if (!firstData) {
+          if (!firstData && (tsOf(r.decidedAt) >= appStart - 5000 || !tsOf(r.decidedAt))) {
             if (r.status === 'approved') {
               U.toast('Alhamdulillah! ' + r.title + ' disetujui. +' + r.points + ' poin 🎉', 'ok');
               celebrate(r);
