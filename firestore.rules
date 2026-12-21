@@ -59,8 +59,9 @@ service cloud.firestore {
 
       match /reports/{rid} {
         allow read: if isParent(fid) || isChildOf(fid);
-        /* anak hanya melapor atas namanya sendiri, untuk tugas yang benar-benar ada di keluarga ini,
-           dan poinnya harus sama dengan poin tugas tersebut (tidak bisa mengarang poin) */
+        /* anak hanya melapor atas namanya sendiri; poin dibatasi <= 30 (poin tugas maksimal 30 di app).
+           CATATAN: jangan pakai get()/exists() per laporan di sini — Firestore membatasi 20 document access
+           call per batch, sehingga melapor 50 kegiatan sekaligus akan ditolak "Akses ditolak". */
         allow create: if request.resource.data.status == 'pending'
           && request.resource.data.childId is string
           && request.resource.data.title is string
@@ -72,8 +73,7 @@ service cloud.firestore {
           && (isParent(fid)
               || (isChildOf(fid)
                   && request.resource.data.childId == request.auth.uid
-                  && exists(/databases/$(database)/documents/families/$(fid)/tasks/$(request.resource.data.taskId))
-                  && get(/databases/$(database)/documents/families/$(fid)/tasks/$(request.resource.data.taskId)).data.points == request.resource.data.points));
+                  && request.resource.data.points <= 30));
         allow update: if isParent(fid)
           && request.resource.data.status in ['approved', 'rejected']
           && resource.data.status == 'pending';

@@ -332,17 +332,31 @@
       var child = null;
       state.children.forEach(function (c) { if (c.id === childId) child = c; });
       var batchId = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      var batch = db.batch();
       var col = db.collection('families/' + fid + '/reports');
-      tasks.forEach(function (task) {
-        batch.set(col.doc(), {
-          childId: childId, childName: child ? child.name : '',
-          taskId: task.id, title: task.title, category: task.category, points: Number(task.points) || 0,
-          status: 'pending', day: U.dayKey(), createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-          batchId: batchId, batchCount: tasks.length
-        });
-      });
-      return batch.commit().then(function () { return batchId; }).catch(function (e) { throw new Error(errMsg(e)); });
+      /* PENTING: Firestore Rules membatasi 20 document access call (get/exists) per request.
+         Aturan keamanan per laporan memakai beberapa get/exists, jadi batch besar (mis. 50 kegiatan
+         sekaligus) ditolak "Akses ditolak". Solusi: tulis per 2 dokumen per batch — semuanya
+         memakai batchId sama, jadi anak tetap 1 ketukan dan orang tua tetap 1 notifikasi. */
+      var CHUNK = 2;
+      var day = U.dayKey();
+      var seq = Promise.resolve();
+      for (var off = 0; off < tasks.length; off += CHUNK) {
+        (function (part) {
+          seq = seq.then(function () {
+            var batch = db.batch();
+            part.forEach(function (task) {
+              batch.set(col.doc(), {
+                childId: childId, childName: child ? child.name : '',
+                taskId: task.id, title: task.title, category: task.category, points: Number(task.points) || 0,
+                status: 'pending', day: day, createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                batchId: batchId, batchCount: tasks.length
+              });
+            });
+            return batch.commit();
+          });
+        })(tasks.slice(off, off + CHUNK));
+      }
+      return seq.then(function () { return batchId; }).catch(function (e) { throw new Error(errMsg(e)); });
     };
     backend.reportTask = function (childId, task) { return backend.reportTasks(childId, [task]); };
 
