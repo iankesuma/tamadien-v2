@@ -2,7 +2,7 @@
    FIREBASE diisi dari Firebase Console → Project settings → Your apps → Web app.
    Selama masih berisi "PASTE", aplikasi otomatis memakai Mode Demo (localStorage). */
 window.TD_CONFIG = {
-  VERSION: '2.1.1',
+  VERSION: '2.1.2',
   UPDATE_URL: '',
   FIREBASE: {
       "apiKey": "AIzaSyD9HpMYndcgXBtP0C2vI_wdApw69lely1U",

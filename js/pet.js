@@ -1,4 +1,4 @@
-/* Tamadien — hewan peliharaan v2: 56 hewan, 3 tipe tumbuh kembang:
+/* Tamadien — hewan peliharaan v2: 57 hewan, 3 tipe tumbuh kembang:
    - mamalia      : Bayi → Remaja → Dewasa (tanpa telur)
    - ovipar       : Telur → Bayi → Remaja → Dewasa
    - metamorfosis : Telur → Ulat → Dewasa (serangga)
@@ -106,6 +106,8 @@
 
   var BY_ID = {};
   ANIMALS.forEach(function (a) { BY_ID[a.id] = a; });
+  /* alias ejaan: id lama 'kakak_tua' tetap dipakai untuk data anak yang sudah tersimpan */
+  if (BY_ID.kakak_tua) BY_ID.kakatua = BY_ID.kakak_tua;
 
   function animal(id) { return BY_ID[id] || ANIMALS[0]; }
 

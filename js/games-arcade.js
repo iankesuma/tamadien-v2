@@ -75,7 +75,7 @@
 
       if (st.dist >= st.goal) {
         var stars = Math.min(3, st.hearts);
-        rt.finish(true, stars, 'Finish! Kamu berlari ' + st.goal + ' m dengan ' + st.hearts + ' hati tersisa dan ' + st.coinsGot + ' koin.');
+        rt.finish(true, stars, 'Finish! Kamu berlari ' + st.goal + ' m dengan ' + st.hearts + ' hati tersisa dan ' + st.coinsGot + ' koin.', st.coinsGot);
         return;
       }
 

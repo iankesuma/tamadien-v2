@@ -28,18 +28,33 @@
   }
 
   var pushReady = false;
+  var pushToken = null;
+  var tokenCb = null;
+  var listening = false;
+  /* Aman dipanggil setiap login: listener hanya dipasang sekali, token terakhir langsung
+     diserahkan ke callback sesi terbaru (ganti akun/peran di HP yang sama tetap dapat token). */
   function initPush(onToken) {
+    tokenCb = onToken || null;
     var PN = cap().PushNotifications;
-    if (!isNative() || !PN || pushReady) return Promise.resolve(false);
+    if (!isNative() || !PN) return Promise.resolve(false);
+    if (listening) {
+      if (pushToken && tokenCb) { try { tokenCb(pushToken); } catch (e) {} }
+      return Promise.resolve(!!pushToken);
+    }
+    if (pushReady) return Promise.resolve(false);
     pushReady = true;
     return new Promise(function (resolve) {
       try {
         PN.addListener('registration', function (t) {
-          if (t && t.value && onToken) onToken(t.value);
+          if (t && t.value) {
+            pushToken = t.value;
+            if (tokenCb) { try { tokenCb(pushToken); } catch (e) {} }
+          }
           resolve(true);
         });
         PN.addListener('registrationError', function (e) {
           console.warn('Push registration error', e);
+          pushReady = false; listening = false;
           resolve(false);
         });
         PN.addListener('pushNotificationActionPerformed', function () {
@@ -47,12 +62,14 @@
         });
         PN.requestPermissions().then(function (r) {
           if (r && r.receive === 'granted') {
+            listening = true;
             PN.register();
           } else {
+            pushReady = false;
             resolve(false);
           }
-        }).catch(function () { resolve(false); });
-      } catch (e) { resolve(false); }
+        }).catch(function () { pushReady = false; resolve(false); });
+      } catch (e) { pushReady = false; resolve(false); }
     });
   }
 

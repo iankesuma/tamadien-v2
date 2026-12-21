@@ -24,11 +24,16 @@ jobs:
 
       - name: Read version
         run: |
+          set -o pipefail
           V=$(grep -m1 'versionName' android/app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/')
           C=$(grep -m1 'versionCode' android/app/build.gradle | awk '{print $2}')
+          if [ -z "$V" ] || [ -z "$C" ]; then echo "version tidak terbaca dari build.gradle"; exit 1; fi
+          CFG=$(grep -m1 "VERSION:" js/config.js | sed -E "s/.*'([^']+)'.*/\1/")
+          PKG=$(node -p "require('./package.json').version")
+          echo "versi gradle=$V config=$CFG package=$PKG code=$C"
+          if [ "$V" != "$CFG" ] || [ "$V" != "$PKG" ]; then echo "versi tidak sinkron (build.gradle / js/config.js / package.json)"; exit 1; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
           echo "VCODE=$C" >> "$GITHUB_ENV"
-          echo "versi $V (code $C)"
 
       - name: Inject Firebase config (opsional, dari secrets)
         env:
@@ -37,6 +42,7 @@ jobs:
         run: |
           if [ -n "$FB_CFG" ]; then
             printf '%s' "$FB_CFG" > firebase-web-config.json
+            echo "FB_INJECTED=1" >> "$GITHUB_ENV"
             python3 - <<'PY'
           import json, re
           cfg = json.load(open('firebase-web-config.json'))
@@ -50,6 +56,7 @@ jobs:
             rm -f firebase-web-config.json
           else
             echo "TD_FIREBASE_CONFIG belum diisi — build berjalan dalam Mode Demo."
+            echo "FB_INJECTED=0" >> "$GITHUB_ENV"
           fi
           if [ -n "$GS_JSON_B64" ]; then
             printf '%s' "$GS_JSON_B64" | base64 -d > android/app/google-services.json
@@ -137,6 +144,9 @@ jobs:
               assert 'assets/public/images/icon.svg' in names, 'icon missing in ' + apk
               man = z.read('AndroidManifest.xml')
               assert 'id.tamadien.app'.encode('utf-16-le') in man, 'package id missing'
+              cfg = z.read('assets/public/js/config.js').decode('utf-8')
+              assert 'PASTE' not in cfg, 'js/config.js masih placeholder (Mode Demo) di ' + apk
+              assert 'apiKey' in cfg and 'projectId' in cfg, 'konfigurasi Firebase tidak tertanam di ' + apk
               print(apk, os.path.getsize(apk), 'bytes, entries', len(names),
                     'sha256', hashlib.sha256(open(apk, 'rb').read()).hexdigest()[:16])
           print('APK verification OK')
@@ -166,9 +176,10 @@ jobs:
           echo "Pemeriksaan tanda tangan selesai."
 
       - name: Verify AAB (Play Store)
+        if: ${{ steps.ks.outputs.have == '1' }}
         run: |
           AAB=out/Tamadien-${VERSION}-release.aab
-          if [ ! -f "$AAB" ]; then echo "AAB tidak terbentuk (keystore ada?)"; exit 1; fi
+          if [ ! -f "$AAB" ]; then echo "AAB tidak terbentuk padahal keystore ada"; exit 1; fi
           python3 - <<'PY'
           import zipfile, hashlib, os, glob
           aab = glob.glob('out/*.aab')[0]

@@ -24,15 +24,38 @@
   var sfx = function (n) { try { if (window.TD_SFX && window.TD_SFX.play) window.TD_SFX.play(n); } catch (e) {} };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); };
 
-  /* ================= progres (localStorage per anak) ================= */
+  /* ================= progres (localStorage per anak + cadangan Firestore) ================= */
   var progKey = 'tdg_v1_default';
-  function loadProg() {
-    try { return JSON.parse(localStorage.getItem(progKey) || '{}') || {}; } catch (e) { return {}; }
+  var progCache = null;
+  function readProg() {
+    if (progCache) return progCache;
+    try { progCache = JSON.parse(localStorage.getItem(progKey) || '{}') || {}; } catch (e) { progCache = {}; }
+    return progCache;
   }
-  function saveProg(p) { try { localStorage.setItem(progKey, JSON.stringify(p)); } catch (e) {} }
-  function starsOf(gameId, stage) { var p = loadProg(); return (p[gameId] && p[gameId][stage]) || 0; }
+  function loadProg() { return readProg(); }
+  function saveProg(p) {
+    progCache = p;
+    try { localStorage.setItem(progKey, JSON.stringify(p)); } catch (e) {}
+    if (ctxState.progHook) { try { ctxState.progHook(p); } catch (e) {} }
+  }
+  /* gabungkan progres dari server (anak main di HP lain / install ulang): ambil bintang tertinggi */
+  function hydrateProg(server) {
+    if (!server || typeof server !== 'object') return;
+    var p = readProg(), changed = false;
+    GAMES.forEach(function (g) {
+      var o = server[g.id]; if (!o || typeof o !== 'object') return;
+      Object.keys(o).forEach(function (k) {
+        var st = Number(k), n = Math.min(3, Number(o[k]) || 0);
+        if (!(st >= 1 && st <= STAGES) || !n) return;
+        p[g.id] = p[g.id] || {};
+        if ((p[g.id][st] || 0) < n) { p[g.id][st] = n; changed = true; }
+      });
+    });
+    if (changed) { try { localStorage.setItem(progKey, JSON.stringify(p)); } catch (e) {} }
+  }
+  function starsOf(gameId, stage) { var p = readProg(); return (p[gameId] && p[gameId][stage]) || 0; }
   function totalStars() {
-    var p = loadProg(), n = 0;
+    var p = readProg(), n = 0;
     GAMES.forEach(function (g) { var o = p[g.id] || {}; Object.keys(o).forEach(function (k) { n += o[k] || 0; }); });
     return n;
   }
@@ -43,7 +66,7 @@
   }
   function unlocked(gameId, stage) { return stage === 1 || starsOf(gameId, stage - 1) > 0; }
   function recordStars(gameId, stage, stars) {
-    var p = loadProg();
+    var p = readProg();
     p[gameId] = p[gameId] || {};
     if ((p[gameId][stage] || 0) < stars) p[gameId][stage] = stars;
     saveProg(p);
@@ -51,7 +74,7 @@
 
   /* ================= state runtime ================= */
   var ctxState = { animalId: 'kucing', xp: 0, childId: '', root: null, rt: null, coins: 0, farm: null,
-    coinHook: null, farmHook: null, onClose: null };
+    coinHook: null, farmHook: null, progHook: null, onClose: null };
 
   function petSvgUrl(animalId, xp) {
     try { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(window.TD_PET.svg(animalId, xp || 0)); }
@@ -175,7 +198,7 @@
     ctxState.root = root;
     return root;
   }
-  function shell(title, sub) {
+  function shell(title, sub, backFn) {
     var root = mountRoot('<div class="game-top">' +
       '<button class="game-back" type="button" aria-label="Kembali">←</button>' +
       '<div class="game-title"><b>' + esc(title) + '</b><small>' + esc(sub || '') + '</small></div>' +
@@ -189,7 +212,7 @@
     var body = root.querySelector('#g-body');
     root.querySelector('.game-back').addEventListener('click', function () {
       sfx('tap');
-      if (ctxState.rt) { killRt(); openStages(ctxState.rt.gameId); }
+      if (backFn) backFn();
       else closeGame();
     });
     return body;
@@ -231,7 +254,7 @@
     GAMES.forEach(function (g) { if (g.id === gameId) game = g; });
     if (!game) return;
     if (game.free) { startFarm(); return; }
-    var body = shell(game.emoji + ' ' + game.name, game.desc);
+    var body = shell(game.emoji + ' ' + game.name, game.desc, openMenu);
 
     /* cari stage tertinggi yang sudah terbuka untuk menentukan halaman */
     var furthest = 1;
@@ -339,9 +362,11 @@
     rt.onResize = fit;
     root.querySelector('.game-hud-back').addEventListener('click', function () {
       sfx('tap');
-      var gid = rt.gameId;
+      var gid = rt.gameId, def = null;
+      GAMES.forEach(function (g) { if (g.id === gid) def = g; });
       killRt();
-      if (gid) openStages(gid); else openMenu();
+      if (!gid || (def && def.free)) openMenu();
+      else openStages(gid);
     });
     return rt;
   }
@@ -376,7 +401,7 @@
       }
       rt.inp.pressed = false; rt.inp.released = false;
     }
-    rt.finish = function (win, stars, msg) {
+    rt.finish = function (win, stars, msg, extraCoins) {
       if (rt.ended) return;
       rt.ended = true; rt.paused = true;
       cancelAnimationFrame(rt.raf);
@@ -385,7 +410,7 @@
       var gain = 0;
       if (win) {
         recordStars(gameId, stage, stars);
-        gain = stageCoins(stage, stars);
+        gain = stageCoins(stage, stars) + Math.max(0, Math.round(Number(extraCoins) || 0));
         award(rt, gain);
       }
       var nextOk = win && stage < STAGES;
@@ -423,8 +448,10 @@
       rt.st = {
         y: rt.H * 0.42, vy: 0, rot: 0, pipes: [], passed: 0, coins: 0, started: false,
         need: 8 + Math.floor(s / 3),
-        speed: 104 + s * 1.25,
-        gap: Math.max(112, 176 - s * 0.65),
+        speed: 104 + s * 0.9,
+        /* celah minimal 132 + langkah gap antar pipa dibatasi (lihat update): tiap lompatan sayap naik ~64px,
+           jadi celah lebih sempit dari ~130 membuat stage tinggi nyaris mustahil */
+        gap: Math.max(132, 178 - s * 0.45),
         parts: []
       };
       rt.hud.sub('Lewati ' + rt.st.need + ' rintangan');
@@ -446,7 +473,17 @@
       var last = st.pipes.length ? st.pipes[st.pipes.length - 1] : null;
       if (st.started && (!last || last.x < W - 186)) {
         var gyMin = 56, gyMax = Math.max(gyMin + 10, groundY - st.gap - 26);
-        var gy = gyMin + Math.random() * (gyMax - gyMin);
+        var gy;
+        if (last && typeof st.lastGy === 'number') {
+          /* celah berikutnya tidak boleh melompat terlalu jauh — kalau tidak, stage tinggi jadi mustahil dilewati */
+          var step = Math.max(26, Math.min(52, st.speed * 0.2));
+          gy = Math.max(gyMin, Math.min(gyMax, st.lastGy + (Math.random() * 2 - 1) * step));
+        } else {
+          /* pipa pertama selalu di dekat posisi awal burung (bisa dijangkau), baru sisanya acak terbatas */
+          var startMid = H * 0.42 - st.gap / 2;
+          gy = Math.max(gyMin, Math.min(gyMax, startMid + (Math.random() * 2 - 1) * 40));
+        }
+        st.lastGy = gy;
         st.pipes.push({ x: last ? last.x + 186 : W + 70, gy: gy, gap: st.gap, done: false, coin: Math.random() < 0.65, got: false });
       }
       for (var i = st.pipes.length - 1; i >= 0; i--) {
@@ -473,7 +510,7 @@
       if (st.passed >= st.need) {
         var bonus = Math.ceil(st.need / 3);
         var stars = st.coins >= bonus ? 3 : (st.coins >= 1 ? 2 : 1);
-        rt.finish(true, stars, 'Kamu lolos ' + st.need + ' rintangan dan mengumpulkan ' + st.coins + ' bintang ⭐');
+        rt.finish(true, stars, 'Kamu lolos ' + st.need + ' rintangan dan mengumpulkan ' + st.coins + ' bintang ⭐', st.coins);
         return;
       }
 
@@ -706,8 +743,12 @@
     ctxState.rt = rt;
     rt.gameId = 'tanam';
     rt.farmLoop = true;
-    var farm = ctxState.farm && typeof ctxState.farm === 'object' ? ctxState.farm : {};
-    if (!farm.plots || !farm.plots.length) farm.plots = [];
+    /* pakai objek farm yang SAMA dengan ctxState.farm — kalau tidak, membuka ulang Kebun
+       membaca farm lama (null) dan penanaman berikutnya menimpa petak yang sudah tersimpan */
+    if (!ctxState.farm || typeof ctxState.farm !== 'object') ctxState.farm = {};
+    var farm = ctxState.farm;
+    if (!Array.isArray(farm.plots)) farm.plots = [];
+    farm.plots.length = Math.min(farm.plots.length, PLOTS);
     while (farm.plots.length < PLOTS) farm.plots.push(null);
     rt.farm = farm;
     rt.hud.title('🌱 Kebun · Tanam & Panen');
@@ -725,7 +766,7 @@
     rt.last = 0;
     rt.raf = requestAnimationFrame(loop);
 
-    function saveFarm() { if (ctxState.farmHook) { try { ctxState.farmHook(farm); } catch (e) {} } }
+    function saveFarm() { ctxState.farm = farm; if (ctxState.farmHook) { try { ctxState.farmHook(farm); } catch (e) {} } }
 
     function plotRects() {
       var W = rt.W, H = rt.H;
@@ -848,8 +889,11 @@
           }
         }
       }
-      drawPet(rt, W - 46, 150, 52, 0);
+      drawPet(rt, W - 42, 82, 44, 0);
       drawParts(rt);
+      /* input sekali pakai — wajib di-reset tiap frame, kalau tidak ketukan terakhir
+         memicu farmTap 60×/detik (sheet benih tak bisa ditutup, panen otomatis) */
+      inp.pressed = false; inp.released = false;
       /* panel bawah */
       g.fillStyle = 'rgba(255,255,255,.92)'; rr(g, 14, H - 92, W - 28, 70, 18); g.fill();
       text(g, ready ? '🧺 ' + ready + ' siap panen!' : '🌱 Ketuk petak untuk tanam', 28, H - 66, 13, ready ? '#B07C1F' : '#2E5A3E', 'left');
@@ -888,12 +932,21 @@
       ctxState.farm = opts.farm || null;
       ctxState.coinHook = opts.coinHook || null;
       ctxState.farmHook = opts.farmHook || null;
+      ctxState.progHook = opts.progHook || null;
       progKey = 'tdg_v1_' + (ctxState.childId || 'default');
+      progCache = null;
+      if (opts.progress) hydrateProg(opts.progress);
       if (opts.screen === 'farm') startFarm(); else openMenu();
     },
     setCoins: function (n) { ctxState.coins = Number(n) || 0; },
     close: closeGame,
-    useChild: function (childId) { progKey = 'tdg_v1_' + (childId || 'default'); },
+    isOpen: function () { return !!ctxState.root; },
+    /* childId + (opsional) progres dari dokumen anak di Firestore → gabung bintang tertinggi */
+    useChild: function (childId, serverProg) {
+      progKey = 'tdg_v1_' + (childId || 'default');
+      progCache = null;
+      if (serverProg) hydrateProg(serverProg);
+    },
     starsOf: starsOf,
     totalStars: totalStars,
     maxStars: maxStars,

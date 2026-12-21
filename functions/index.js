@@ -15,21 +15,34 @@ async function tokensForRole(fid, role) {
   return snap.docs.map((d) => d.id).filter(Boolean);
 }
 
+const CHUNK = 500;              /* sendEachForMulticast maksimum 500 token per panggilan */
+const DEAD_CODES = ['registration-token-not-registered', 'invalid-registration-token', 'invalid-argument', 'mismatch-sender'];
+
 async function sendToRole(fid, role, title, body, data) {
-  const tokens = await tokensForRole(fid, role);
+  let tokens = await tokensForRole(fid, role);
   if (!tokens.length) return;
-  const res = await getMessaging().sendEachForMulticast({
-    tokens,
-    notification: { title, body },
-    data: data || {},
-    android: { priority: 'high', notification: { channelId: 'default' } }
-  });
   const bad = [];
-  res.responses.forEach((r, i) => {
-    if (r.success) return;
-    const code = (r.error && r.error.code) || '';
-    if (code.includes('registration-token-not-registered') || code.includes('invalid-argument')) bad.push(tokens[i]);
-  });
+  for (let i = 0; i < tokens.length; i += CHUNK) {
+    const part = tokens.slice(i, i + CHUNK);
+    let res;
+    try {
+      res = await getMessaging().sendEachForMulticast({
+        tokens: part,
+        notification: { title, body },
+        data: data || {},
+        android: { priority: 'high', notification: { channelId: 'default' } }
+      });
+    } catch (e) {
+      console.error('push gagal (sementara?)', fid, role, e && e.message);
+      continue;                 /* error kirim massal jangan menghapus token */
+    }
+    res.responses.forEach((r, j) => {
+      if (r.success) return;
+      const code = (r.error && r.error.code) || '';
+      if (DEAD_CODES.some((d) => code.includes(d))) bad.push(part[j]);
+      else console.warn('push gagal', code, fid);
+    });
+  }
   await Promise.all(bad.map((t) => db.doc(`families/${fid}/tokens/${t}`).delete().catch(() => {})));
 }
 
@@ -81,7 +94,7 @@ exports.onReportDecided = onDocumentUpdated('families/{fid}/reports/{rid}', asyn
   const before = (event.data.before && event.data.before.data()) || {};
   const after = (event.data.after && event.data.after.data()) || {};
   if (before.status === after.status || after.status === 'pending') return;
-  schedule(event.params.fid, after.batchId || `dec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, 'decision', {
+  schedule(event.params.fid, after.batchId || `dec-${event.params.rid}`, 'decision', {
     title: after.title, points: Number(after.points) || 0, status: after.status
   });
 });

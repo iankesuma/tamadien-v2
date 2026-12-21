@@ -21,9 +21,29 @@
   var flashTask = null;
   var bulkSel = {};
   var bulkChild = 'all';
+  var bulkBusy = false;
   var childSel = {};
 
   function sfx(name) { if (window.TD_SFX) window.TD_SFX.play(name); }
+
+  /* salin teks (kode anak) dengan umpan balik yang benar di WebView tanpa izin clipboard */
+  function copyText(text) {
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) { U.toast('Kode disalin: ' + text, 'ok'); return; }
+      } catch (e) {}
+      U.toast('Salin manual: ' + text, 'warn');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { U.toast('Kode disalin: ' + text, 'ok'); }, fallback);
+    } else fallback();
+  }
 
   /* ---------- util ---------- */
   function tsOf(v) {
@@ -163,13 +183,18 @@
   function onAuth(s) {
     session = s;
     if (!s) {
-      data = { family: null, children: [], tasks: [], reports: [] };
+      data = { family: null, children: [], tasks: [], reports: [], ready: false };
       seenPending = {}; seenDecision = {}; firstData = true;
-      lastPoints = null; lastPhase = {}; chipPop = false; petJump = false; flashTask = null; bulkSel = {}; bulkChild = 'all'; childSel = {};
+      lastPoints = null; lastPhase = {}; chipPop = false; petJump = false; flashTask = null; bulkSel = {}; bulkChild = 'all'; childSel = {}; bulkBusy = false;
+      view.tab = null; view.cat = 'all';
+      stopPetRoam();
+      if (window.TD_UI && window.TD_UI.clearModals) window.TD_UI.clearModals();
+      if (window.TD_GAMES && document.querySelector('.game-root')) { try { window.TD_GAMES.close(); } catch (e) {} }
       show('scr-role');
       return;
     }
-    if (!view.tab) view.tab = s.role === 'parent' ? 'reports' : 'home';
+    var okTab = s.role === 'parent' ? ['reports', 'children', 'tasks', 'profile'] : ['home', 'tasks', 'history', 'game', 'profile'];
+    if (!view.tab || okTab.indexOf(view.tab) < 0) view.tab = s.role === 'parent' ? 'reports' : 'home';
     show('scr-main');
     render();
     if (window.TD_NOTIFY) {
@@ -185,8 +210,8 @@
     data = snap;
     if (session && session.role === 'child') {
       var child = childById(session.childId);
-      if (!child && data.children.length) {
-        // profil anak telah dihapus orang tua
+      /* snapshot anak sudah tiba (ready) tetapi profil anak tidak ada → dihapus orang tua */
+      if (!child && data.ready) {
         U.toast('Profilmu sudah dihapus orang tua.', 'err');
         B.logout();
         return;
@@ -228,11 +253,19 @@
     var an = window.TD_PET.animal(c.animal);
     var phs = window.TD_PET.phasesFor(an);
     var nm = ((phs[to] && phs[to].name) || window.TD_PET.phaseOf(c.animal, c.xp || 0).name);
-    var titles = { 1: 'Telur menetas! 🐣', 2: 'Tumbuh jadi Remaja! ✨', 3: 'Sekarang Dewasa! 👑' };
+    /* teks dikunci ke jenis fase (bukan indeks) karena arketipe punya susunan fase berbeda:
+       mamalia Bayi→Remaja→Dewasa, ovipar Telur→Bayi→Remaja→Dewasa, metamorfosis Telur→Ulat→Dewasa */
+    var pid = (phs[to] && phs[to].id) || '';
+    var titles = {
+      telur: 'Telur menetas! 🐣', ulat: 'Menetas jadi Ulat! 🐛',
+      bayi: 'Bayi baru lahir! ✨', remaja: 'Tumbuh jadi Remaja! ✨', dewasa: 'Sekarang Dewasa! 👑'
+    };
     var subs = {
-      1: 'Telur ' + an.name + ' pecah. Rawat ia dengan kegiatan baik setiap hari!',
-      2: an.name + ' kamu makin besar dan pintar.',
-      3: an.name + ' sudah dewasa dan gagah. Mahkotanya untukmu!'
+      telur: 'Telur ' + an.name + ' pecah. Rawat ia dengan kegiatan baik setiap hari!',
+      ulat: an.name + ' kamu sekarang ulat kecil yang lucu.',
+      bayi: an.name + ' kecil lahir dan siap tumbuh bersamamu.',
+      remaja: an.name + ' kamu makin besar dan pintar.',
+      dewasa: an.name + ' sudah dewasa dan gagah. Mahkotanya untukmu!'
     };
     var overlay = document.createElement('div');
     overlay.className = 'evolve';
@@ -240,8 +273,8 @@
       '<div class="evolve-rays"></div>' +
       '<div class="evolve-card">' +
         '<div class="evolve-pet">' + window.TD_PET.svg(c.animal, c.xp || 0) + '</div>' +
-        '<h2>' + esc(titles[to] || ('Naik jadi ' + nm + '!')) + '</h2>' +
-        '<p>' + esc(subs[to] || ('Sekarang ia ' + nm + '.')) + '</p>' +
+        '<h2>' + esc(titles[pid] || ('Naik jadi ' + nm + '!')) + '</h2>' +
+        '<p>' + esc(subs[pid] || ('Sekarang ia ' + nm + '.')) + '</p>' +
         '<div class="evolve-pill">Fase baru: ' + esc(nm) + '</div>' +
         '<button class="btn btn-primary btn-block" type="button">Lanjut</button>' +
       '</div>';
@@ -324,7 +357,7 @@
       else v.innerHTML = htmlProfile();
       bindParentActions(v);
     } else {
-      if (!childById(session.childId) && !data.children.length) {
+      if (!childById(session.childId) && !data.ready) {
         v.innerHTML = '<div class="page"><div class="empty"><div class="empty-ico">⏳</div><b>Memuat data…</b><p>Menyambungkan ke profilmu.</p></div></div>';
         return;
       }
@@ -366,7 +399,7 @@
         view.tab = b.dataset.tab;
         view.cat = 'all';
         render();
-        $('#view').scrollTop = 0;
+        window.scrollTo(0, 0);
       });
     });
   }
@@ -616,7 +649,7 @@
     var c = childById(session.childId) || { id: session.childId, animal: 'kucing', xp: 0, coins: 0 };
     var an = window.TD_PET.animal(c.animal);
     var G = window.TD_GAMES;
-    if (G && G.useChild) G.useChild(c.id || session.childId || '');
+    if (G && G.useChild) G.useChild(c.id || session.childId || '', c.games || null);
     var total = G ? G.totalStars() : 0;
     var maxS = G ? G.maxStars() : 0;
     var coins = Number(c.coins) || 0;
@@ -694,8 +727,17 @@
   /* ============================================================
      AKSI
      ============================================================ */
+  /* laporan pending yang dipilih — HARUS memakai filter anak yang sama dengan tampilan,
+     supaya aksi tidak pernah memutuskan laporan yang tidak terlihat/dihitung di layar */
+  function selectedPending() {
+    return data.reports.filter(function (r) {
+      return r.status === 'pending' && bulkSel[r.id] && (bulkChild === 'all' || r.childId === bulkChild);
+    });
+  }
+
   function approveSelected() {
-    var pend = data.reports.filter(function (r) { return r.status === 'pending' && bulkSel[r.id]; });
+    if (bulkBusy) return;
+    var pend = selectedPending();
     if (!pend.length) return;
     var total = pend.reduce(function (a, r) { return a + (r.points || 0); }, 0);
     var names = [];
@@ -704,9 +746,11 @@
       'Poin total +' + total + ' akan diberikan ke ' + names.join(', ') + '.',
       'Setujui Semua', 'Batal').then(function (ok) {
       if (!ok) return;
+      bulkBusy = true;
       var remaining = pend.slice(), done = 0, granted = 0, fail = 0;
       function next() {
         if (!remaining.length) {
+          bulkBusy = false;
           if (done) { sfx('approve'); U.toast(done + ' laporan disetujui' + (fail ? ' · ' + fail + ' gagal' : '') + ' · +' + granted + ' poin', 'ok'); }
           else { sfx('reject'); U.toast('Gagal menyetujui laporan.', 'err'); }
           render();
@@ -727,7 +771,8 @@
   }
 
   function rejectSelected() {
-    var pend = data.reports.filter(function (r) { return r.status === 'pending' && bulkSel[r.id]; });
+    if (bulkBusy) return;
+    var pend = selectedPending();
     if (!pend.length) return;
     var names = [];
     pend.forEach(function (r) { var n = r.childName || 'Anak'; if (names.indexOf(n) < 0) names.push(n); });
@@ -735,9 +780,11 @@
       'Laporan berikut belum disetujui untuk ' + names.join(', ') + '. Anak bisa melapor ulang nanti.',
       'Tolak Semua', 'Batal').then(function (ok) {
       if (!ok) return;
+      bulkBusy = true;
       var remaining = pend.slice(), done = 0, fail = 0;
       function next() {
         if (!remaining.length) {
+          bulkBusy = false;
           if (done) { sfx('reject'); U.toast(done + ' laporan ditolak' + (fail ? ' · ' + fail + ' gagal' : ''), 'warn'); }
           else { sfx('reject'); U.toast('Gagal menolak laporan.', 'err'); }
           render();
@@ -789,37 +836,10 @@
     $all('[data-bulk-reject]', v).forEach(function (b) {
       b.addEventListener('click', function () { rejectSelected(); });
     });
-    $all('[data-dec]', v).forEach(function (b) {
-      b.addEventListener('click', function () {
-        var id = b.dataset.id, dec = b.dataset.dec;
-        var r = null;
-        data.reports.forEach(function (x) { if (x.id === id) r = x; });
-        if (!r) return;
-        if (dec === 'approved') {
-          U.confirmDialog('Setujui laporan?', r.childName + ' melaporkan: "' + r.title + '". Setuju anakmu sudah melakukannya? Poin +' + r.points + ' akan diberikan.', 'Setujui', 'Batal')
-            .then(function (ok) {
-              if (!ok) return;
-              B.decideReport(id, 'approved').then(function () { sfx('approve'); U.toast('Disetujui. +' + r.points + ' poin untuk ' + r.childName, 'ok'); })
-                .catch(function (e) { U.toast(e.message || 'Gagal', 'err'); });
-            });
-        } else {
-          U.confirmDialog('Tolak laporan?', 'Tolak laporan "' + r.title + '" dari ' + r.childName + '? Anak bisa melapor ulang.', 'Tolak', 'Batal')
-            .then(function (ok) {
-              if (!ok) return;
-              B.decideReport(id, 'rejected').then(function () { sfx('reject'); U.toast('Laporan ditolak.', 'warn'); })
-                .catch(function (e) { U.toast(e.message || 'Gagal', 'err'); });
-            });
-        }
-      });
-    });
-    $all('[data-act="go-children"]', v).forEach(function (b) { b.addEventListener('click', function () { sfx('tap'); view.tab = 'children'; render(); }); });
+    $all('[data-act="go-children"]', v).forEach(function (b) { b.addEventListener('click', function () { sfx('tap'); view.tab = 'children'; render(); window.scrollTo(0, 0); }); });
     $all('[data-act="logout"]', v).forEach(function (b) { b.addEventListener('click', function () { B.logout(); view.tab = null; }); });
     $all('[data-copy]', v).forEach(function (b) {
-      b.addEventListener('click', function () {
-        var code = b.dataset.copy;
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(function () { U.toast('Kode disalin: ' + code, 'ok'); });
-        else U.toast('Kode: ' + code);
-      });
+      b.addEventListener('click', function () { copyText(b.dataset.copy); });
     });
     $all('[data-rmchild]', v).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -862,12 +882,12 @@
   }
 
   function bindChildActions(v) {
-    $all('[data-act="go-tasks"]', v).forEach(function (b) { b.addEventListener('click', function () { sfx('tap'); view.tab = 'tasks'; render(); }); });
+    $all('[data-act="go-tasks"]', v).forEach(function (b) { b.addEventListener('click', function () { sfx('tap'); view.tab = 'tasks'; render(); window.scrollTo(0, 0); }); });
     $all('[data-act="pet-pet"]', v).forEach(function (b) {
       b.addEventListener('click', function () { petInteract(b); });
     });
     $all('[data-tab-go]', v).forEach(function (b) {
-      b.addEventListener('click', function () { sfx('tap'); view.tab = b.dataset.tabGo; render(); $('#view').scrollTop = 0; });
+      b.addEventListener('click', function () { sfx('tap'); view.tab = b.dataset.tabGo; render(); window.scrollTo(0, 0); });
     });
     $all('[data-game-open]', v).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -879,7 +899,7 @@
         window.TD_GAMES.GAMES.forEach(function (g) { if (g.id === gid) def = g; });
         window.TD_GAMES.open({
           animalId: c.animal || 'kucing', xp: c.xp || 0, childId: cid,
-          coins: Number(c.coins) || 0, farm: c.farm || null,
+          coins: Number(c.coins) || 0, farm: c.farm || null, progress: c.games || null,
           coinHook: function (delta) {
             B.addCoins(cid, delta).then(function (next) {
               if (typeof next === 'number') window.TD_GAMES.setCoins(next);
@@ -888,7 +908,12 @@
             }).catch(function (e) { console.warn('simpan koin gagal', e && e.message); });
           },
           farmHook: function (farm) {
+            var cc2 = childById(cid); if (cc2) cc2.farm = farm;
             B.saveFarm(cid, farm).catch(function (e) { console.warn('simpan kebun gagal', e && e.message); });
+          },
+          progHook: function (prog) {
+            var cc3 = childById(cid); if (cc3) cc3.games = prog;
+            if (B.saveProgress) B.saveProgress(cid, prog).catch(function (e) { console.warn('simpan progres gagal', e && e.message); });
           },
           screen: (def && def.free) ? 'farm' : 'menu'
         });
@@ -904,9 +929,9 @@
         var id = b.dataset.csel;
         if (childSel[id]) delete childSel[id]; else childSel[id] = 1;
         sfx(childSel[id] ? 'check' : 'tap');
-        var st = $('#view').scrollTop;
+        var st = window.scrollY;
         render();
-        $('#view').scrollTop = st;
+        window.scrollTo(0, st);
       });
     });
     $all('[data-call]', v).forEach(function (b) {
@@ -920,9 +945,9 @@
         var allSel = list.length > 0 && list.every(function (t) { return childSel[t.id]; });
         list.forEach(function (t) { if (allSel) delete childSel[t.id]; else childSel[t.id] = 1; });
         sfx('tap');
-        var st = $('#view').scrollTop;
+        var st = window.scrollY;
         render();
-        $('#view').scrollTop = st;
+        window.scrollTo(0, st);
       });
     });
     $all('[data-report-batch]', v).forEach(function (b) {
@@ -1073,10 +1098,7 @@
       '</div><div class="modal-actions"><button class="btn btn-ghost btn-block" data-close="1">Selesai</button></div>', {
       title: 'Kode anak berhasil dibuat',
       onOpen: function (card) {
-        card.querySelector('#cc-copy').addEventListener('click', function () {
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(function () { U.toast('Kode disalin: ' + code, 'ok'); });
-          else U.toast('Kode: ' + code);
-        });
+        card.querySelector('#cc-copy').addEventListener('click', function () { copyText(code); });
       }
     });
   }
@@ -1304,6 +1326,24 @@
     if (!App || !App.addListener) return;
     try {
       App.addListener('backButton', function () {
+        /* 1) sheet benih di Kebun (DOM di dalam game-root) */
+        var sheet = document.querySelector('.seed-back');
+        if (sheet) {
+          var x = sheet.querySelector('[data-x]');
+          if (x) x.click();
+          return;
+        }
+        /* 2) layar game layar penuh: kembali satu langkah di dalam game */
+        if (window.TD_GAMES && document.querySelector('.game-root')) {
+          var hud = document.querySelector('.game-hud-back');
+          if (hud) { hud.click(); return; }
+          var gb = document.querySelector('.game-back');
+          if (gb) { gb.click(); return; }
+          var gr = document.querySelector('.game-root #gh-result.show');
+          if (gr) { var mb = gr.querySelector('[data-r="menu"]'); if (mb) { mb.click(); return; } }
+          window.TD_GAMES.close();
+          return;
+        }
         if ($('#modal-root').innerHTML) { U.closeModal(); return; }
         if (session) {
           var firstTab = session.role === 'parent' ? 'reports' : 'home';

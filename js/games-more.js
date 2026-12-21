@@ -40,7 +40,14 @@
         var tmp = tiles[blank]; tiles[blank] = tiles[pick]; tiles[pick] = tmp;
         blank = pick;
       }
-      if (this.isSolved(tiles, n)) { var t2 = tiles[0]; tiles[0] = tiles[1]; tiles[1] = t2; }
+      /* (jarang) bila hasil acak kebetulan sudah tersusun, lakukan SATU langkah sah dari ruang kosong
+         (jangan menukar dua keping — itu merusak paritas dan membuat papan mustahil diselesaikan) */
+      if (this.isSolved(tiles, n)) {
+        var bl = tiles.indexOf(n * n - 1);
+        var br0 = Math.floor(bl / n), bc0 = bl % n;
+        var nb = br0 > 0 ? bl - n : (br0 < n - 1 ? bl + n : (bc0 > 0 ? bl - 1 : bl + 1));
+        var t2 = tiles[bl]; tiles[bl] = tiles[nb]; tiles[nb] = t2;
+      }
       rt.st = {
         n: n, tiles: tiles, moves: 0, limit: n * n * 8 + s * 2, parts: [], sel: -1, winT: 0
       };
@@ -177,7 +184,6 @@
     update: function (rt, dt) {
       var g = rt.g, W = rt.W, H = rt.H, st = rt.st, inp = rt.inp;
       st.left -= dt;
-      if (st.left <= 0) { rt.finish(false, 0, 'Waktu habis! Kamu menemukan ' + st.matched + ' dari ' + st.pairs + ' pasang.'); return; }
       if (st.lock > 0) {
         st.lock -= dt;
         if (st.lock <= 0) {
@@ -187,12 +193,14 @@
           st.sel = [];
         }
       }
+      /* cek menang SEBELUM cek waktu habis: pasangan terakhir di detik terakhir tetap dihitung menang */
       if (st.matched >= st.pairs) {
-        var ratio = st.left / st.total;
+        var ratio = Math.max(0, st.left) / st.total;
         var stars = ratio > 0.45 && st.wrong <= st.pairs ? 3 : (ratio > 0.22 ? 2 : 1);
         rt.finish(true, stars, 'Semua ' + st.pairs + ' pasang kartu ditemukan!');
         return;
       }
+      if (st.left <= 0) { rt.finish(false, 0, 'Waktu habis! Kamu menemukan ' + st.matched + ' dari ' + st.pairs + ' pasang.'); return; }
 
       var cols = st.cols, rows = Math.ceil(st.deck.length / cols);
       var top = 130, bottom = H - 110;
@@ -277,17 +285,18 @@
       var s = rt.stage;
       var cols = 8, rows = 14;
       var W = rt.W, H = rt.H;
-      var cell = Math.floor(Math.min((W - 28) / cols, (H - 250) / rows));
+      /* papan mulai di y=150 & berakhir sebelum baris tombol (H-104), agar strip NEXT + progres di atasnya tidak menimpa papan */
+      var cell = Math.floor(Math.min((W - 28) / cols, (H - 150 - 104) / rows));
       var boardW = cell * cols;
       rt.st = {
-        cols: cols, rows: rows, cell: cell, bx: (W - boardW) / 2, by: 92,
+        cols: cols, rows: rows, cell: cell, bx: (W - boardW) / 2, by: 150,
         grid: (function () { var g2 = []; for (var r = 0; r < rows; r++) { g2.push([]); for (var c = 0; c < cols; c++) g2[r].push(0); } return g2; })(),
         need: 5 + Math.floor(s / 4), lines: 0, dropT: 0, dropMax: Math.max(0.14, 0.55 - s * 0.004),
         piece: null, next: null, parts: [], maxH: 0, fast: false, overT: 0, buttons: []
       };
       this.spawn(rt);
       rt.hud.sub('Hapus ' + rt.st.need + ' baris penuh');
-      rt.hud.tip('Tombol ◀ ⟳ ▶ geser & putar, ⬇ jatuhkan');
+      rt.hud.tip('◀ ⟳ ▶ geser/putar · ⬇ jatuhkan');
     },
     shape: function () {
       var k = Math.floor(Math.random() * SHAPES.length);
@@ -413,13 +422,13 @@
         this.drawPiece(g, st, st.piece.m, st.piece.x, gy, st.piece.col, false);
         g.globalAlpha = 1;
         this.drawPiece(g, st, st.piece.m, st.piece.x, st.piece.y, st.piece.col, true);
-        /* keping berikutnya (kiri atas) */
-        g.fillStyle = 'rgba(255,255,255,.1)'; rr(g, 14, 84, 74, 62, 12); g.fill();
-        text(g, 'NEXT', 24, 96, 10, 'rgba(255,255,255,.7)', 'left');
-        var nx0 = 26, ny0 = 106;
+        /* keping berikutnya (kiri atas, strip di atas papan) */
+        g.fillStyle = 'rgba(255,255,255,.1)'; rr(g, 14, 100, 74, 46, 12); g.fill();
+        text(g, 'NEXT', 22, 109, 9, 'rgba(255,255,255,.7)', 'left');
+        var nx0 = 24, ny0 = 117;
         for (var nr = 0; nr < st.next.m.length; nr++) for (var nc = 0; nc < st.next.m[nr].length; nc++) {
           if (!st.next.m[nr][nc]) continue;
-          g.fillStyle = st.next.col; rr(g, nx0 + nc * 13, ny0 + nr * 13, 11, 11, 3); g.fill();
+          g.fillStyle = st.next.col; rr(g, nx0 + nc * 10, ny0 + nr * 10, 9, 9, 2); g.fill();
         }
       }
       /* tombol */
@@ -428,10 +437,10 @@
         g.fillStyle = '#2B1F52'; g.font = '800 22px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(bt.label, bt.x + bt.w / 2, bt.y + bt.h / 2 + 1);
       });
-      /* HUD progres baris */
-      g.fillStyle = 'rgba(255,255,255,.14)'; rr(g, 96, 104, W - 112, 12, 6); g.fill();
-      g.fillStyle = '#F6C445'; rr(g, 96, 104, (W - 112) * Math.min(1, st.lines / st.need), 12, 6); g.fill();
-      text(g, 'Baris ' + st.lines + '/' + st.need, 96, 94, 11, 'rgba(255,255,255,.85)', 'left');
+      /* HUD progres baris (strip atas, di kanan kotak NEXT) */
+      g.fillStyle = 'rgba(255,255,255,.14)'; rr(g, 96, 128, W - 112, 10, 5); g.fill();
+      g.fillStyle = '#F6C445'; rr(g, 96, 128, (W - 112) * Math.min(1, st.lines / st.need), 10, 5); g.fill();
+      text(g, 'Baris ' + st.lines + '/' + st.need, 96, 114, 11, 'rgba(255,255,255,.85)', 'left');
       drawParts(rt);
       rt.hud.right('<span class="gh-badge">🧱 ' + st.lines + '/' + st.need + '</span>');
     },
@@ -519,7 +528,7 @@
         perQ: Math.max(5, 12 - s * 0.05), left: Math.max(5, 12 - s * 0.05), lock: 0, picked: -1, parts: [],
         rects: []
       };
-      rt.hud.sub(qn + ' pertanyaan · 3 nyawa');
+      rt.hud.sub(qn + ' pertanyaan · ' + rt.st.hearts + ' nyawa');
       rt.hud.tip('Ketuk jawaban yang benar sebelum waktu habis');
     },
     update: function (rt, dt) {
@@ -544,7 +553,7 @@
         if (st.hearts <= 0) { rt.finish(false, 0, 'Nyawa habis di pertanyaan ' + (st.idx + 1) + '.'); return; }
       }
       /* susun kotak jawaban */
-      var top = 180, hgt = 74, gap = 12;
+      var top = 214, hgt = 74, gap = 12;
       st.rects = [];
       for (var i = 0; i < 4; i++) st.rects.push({ x: 20, y: top + i * (hgt + gap), w: W - 40, h: hgt });
       if (inp.pressed && st.lock <= 0 && st.picked < 0) {
@@ -562,11 +571,11 @@
       updParts(rt, dt);
 
       clear(rt, '#FFF1DA', '#FFF9EF');
-      /* kartu pertanyaan */
-      g.fillStyle = 'rgba(0,0,0,.08)'; rr(g, 16, 84, W - 32, 76, 18); g.fill();
-      g.fillStyle = '#FFFFFF'; rr(g, 20, 80, W - 40, 76, 18); g.fill();
+      /* kartu pertanyaan (diturunkan agar tidak tertutup tip di y 74..103) */
+      g.fillStyle = 'rgba(0,0,0,.08)'; rr(g, 16, 116, W - 32, 76, 18); g.fill();
+      g.fillStyle = '#FFFFFF'; rr(g, 20, 112, W - 40, 76, 18); g.fill();
       g.fillStyle = '#C8413A'; g.font = '800 11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle';
-      g.fillText('PERTANYAAN ' + (st.idx + 1) + ' / ' + st.qs.length, 36, 98);
+      g.fillText('PERTANYAAN ' + (st.idx + 1) + ' / ' + st.qs.length, 36, 130);
       /* teks pertanyaan (bisa 2 baris) */
       g.fillStyle = '#2B2020'; g.textAlign = 'center';
       var words = String(cur.q).trim().split(' '), lines = [''], size = 17;
@@ -576,11 +585,11 @@
         if (g.measureText(test).width > W - 76 && lines.length < 2) lines.push(w);
         else lines[lines.length - 1] = test;
       });
-      lines.forEach(function (ln, li) { g.fillText(ln, W / 2, 124 + li * 22); });
+      lines.forEach(function (ln, li) { g.fillText(ln, W / 2, 158 + li * 22); });
       /* timer */
       var tw = (W - 40) * Math.max(0, st.left / st.perQ);
-      g.fillStyle = 'rgba(0,0,0,.10)'; rr(g, 20, 166, W - 40, 8, 4); g.fill();
-      g.fillStyle = st.left < 3 ? '#E4574C' : '#C8413A'; rr(g, 20, 166, tw, 8, 4); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.10)'; rr(g, 20, 198, W - 40, 8, 4); g.fill();
+      g.fillStyle = st.left < 3 ? '#E4574C' : '#C8413A'; rr(g, 20, 198, tw, 8, 4); g.fill();
 
       for (var j = 0; j < 4; j++) {
         var r2 = st.rects[j], o = cur.opts[j];
@@ -624,13 +633,12 @@
       var g = rt.g, W = rt.W, H = rt.H, st = rt.st, inp = rt.inp;
       st.left -= dt;
       if (st.flash > 0) st.flash -= dt;
-      if (st.left <= 0) { rt.finish(false, 0, 'Waktu habis! Kamu menangkap ' + st.caught + ' ikan.'); return; }
 
       st.spawn -= dt;
       if (st.spawn <= 0) {
         var dir = Math.random() < 0.5 ? 1 : -1;
         st.fish.push({
-          x: dir > 0 ? -40 : W + 40, y: 150 + Math.random() * (H - 330), dir: dir,
+          x: dir > 0 ? -40 : W + 40, y: 176 + Math.random() * Math.max(20, H - 380), dir: dir,
           sp: st.speed * (0.75 + Math.random() * 0.6), e: FISH[Math.floor(Math.random() * FISH.length)],
           size: 30 + Math.random() * 16, wob: Math.random() * 6
         });
@@ -659,11 +667,12 @@
       updParts(rt, dt);
 
       if (st.caught >= st.need) {
-        var ratio = st.left / st.total;
+        var ratio = Math.max(0, st.left) / st.total;
         var stars = ratio > 0.4 ? 3 : (ratio > 0.18 ? 2 : 1);
-        rt.finish(true, stars, 'Tangkap ' + st.caught + ' ikan dengan sisa waktu ' + Math.ceil(st.left) + ' detik!');
+        rt.finish(true, stars, 'Tangkap ' + st.caught + ' ikan dengan sisa waktu ' + Math.max(0, Math.ceil(st.left)) + ' detik!');
         return;
       }
+      if (st.left <= 0) { rt.finish(false, 0, 'Waktu habis! Kamu menangkap ' + st.caught + ' ikan.'); return; }
 
       /* latar */
       var grd = g.createLinearGradient(0, 0, 0, H);
@@ -702,10 +711,10 @@
       g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 1.6;
       g.beginPath(); g.moveTo(150, H - 128); g.lineTo(150, H - 128 + 26 + st.rod * 8); g.stroke();
       st.rod = Math.max(0, st.rod - dt * 3);
-      /* HUD bawah */
-      g.fillStyle = 'rgba(255,255,255,.9)'; rr(g, 20, 70, W - 40, 46, 14); g.fill();
-      text(g, '🎣 ' + st.caught + ' / ' + st.need, 34, 93, 15, '#124760', 'left');
-      text(g, '⏱️ ' + fmtTime(st.left), W - 34, 93, 15, st.left < 8 ? '#C8413A' : '#124760', 'right');
+      /* HUD bawah (di bawah area tip) */
+      g.fillStyle = 'rgba(255,255,255,.9)'; rr(g, 20, 112, W - 40, 46, 14); g.fill();
+      text(g, '🎣 ' + st.caught + ' / ' + st.need, 34, 135, 15, '#124760', 'left');
+      text(g, '⏱️ ' + fmtTime(Math.max(0, st.left)), W - 34, 135, 15, st.left < 8 ? '#C8413A' : '#124760', 'right');
       rt.hud.right('<span class="gh-badge">🐟 ' + st.caught + '/' + st.need + '</span>');
     }
   };

@@ -7,11 +7,14 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == fid
         && exists(/databases/$(database)/documents/families/$(fid));
     }
+    /* anak: punya indeks users/{uid} milik keluarga ini DAN profil anaknya masih ada
+       (setelah orang tua menghapus anak, akses putus walau akun auth belum terhapus) */
     function isChildOf(fid) {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId == fid
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'child';
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'child'
+        && exists(/databases/$(database)/documents/families/$(fid)/children/$(request.auth.uid));
     }
 
     // Indeks akun anak: { role:'child', familyId, childId }
@@ -20,9 +23,14 @@ service cloud.firestore {
         request.auth.uid == uid ||
         (resource != null && isParent(resource.data.familyId))
       );
+      /* orang tua hanya boleh membuat indeks untuk dirinya sendiri (isParent = uid == familyId),
+         dan bentuk dokumennya dibatasi */
       allow create: if signedIn() && isParent(request.resource.data.familyId)
-        && request.resource.data.role == 'child';
-      allow update, delete: if false;
+        && request.resource.data.role == 'child'
+        && request.resource.data.childId == uid
+        && request.resource.data.keys().hasOnly(['role', 'familyId', 'childId', 'createdAt']);
+      /* orang tua boleh menghapus indeks anak yang dihapus dari keluarganya */
+      allow update, delete: if signedIn() && resource != null && isParent(resource.data.familyId);
     }
 
     match /families/{fid} {
@@ -31,10 +39,17 @@ service cloud.firestore {
       match /children/{cid} {
         allow read: if isParent(fid) || isChildOf(fid);
         allow create, delete: if isParent(fid);
+        /* anak hanya boleh mengubah koin, kebun, dan progres game miliknya sendiri — dengan batas kewajaran */
         allow update: if isParent(fid)
           || (isChildOf(fid) && request.auth.uid == cid
-              && request.resource.data.xp == resource.data.xp
-              && request.resource.data.points == resource.data.points);
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'farm', 'games'])
+              && (!('coins' in request.resource.data)
+                  || (request.resource.data.coins is number
+                      && request.resource.data.coins >= 0
+                      && request.resource.data.coins >= resource.data.coins - 500
+                      && request.resource.data.coins <= resource.data.coins + 500))
+              && (!('farm' in request.resource.data) || request.resource.data.farm == null || request.resource.data.farm is map)
+              && (!('games' in request.resource.data) || request.resource.data.games == null || request.resource.data.games is map));
       }
 
       match /tasks/{tid} {
@@ -44,21 +59,34 @@ service cloud.firestore {
 
       match /reports/{rid} {
         allow read: if isParent(fid) || isChildOf(fid);
-        allow create: if (isParent(fid) || isChildOf(fid))
-          && request.resource.data.status == 'pending'
+        /* anak hanya melapor atas namanya sendiri, untuk tugas yang benar-benar ada di keluarga ini,
+           dan poinnya harus sama dengan poin tugas tersebut (tidak bisa mengarang poin) */
+        allow create: if request.resource.data.status == 'pending'
           && request.resource.data.childId is string
           && request.resource.data.title is string
+          && request.resource.data.title.size() <= 120
           && request.resource.data.points is number
           && request.resource.data.points >= 0 && request.resource.data.points <= 100
-          && request.resource.data.day is string;
+          && request.resource.data.day is string
+          && request.resource.data.keys().hasOnly(['childId', 'childName', 'taskId', 'title', 'category', 'points', 'status', 'day', 'createdAt', 'batchId', 'batchCount'])
+          && (isParent(fid)
+              || (isChildOf(fid)
+                  && request.resource.data.childId == request.auth.uid
+                  && exists(/databases/$(database)/documents/families/$(fid)/tasks/$(request.resource.data.taskId))
+                  && get(/databases/$(database)/documents/families/$(fid)/tasks/$(request.resource.data.taskId)).data.points == request.resource.data.points));
         allow update: if isParent(fid)
           && request.resource.data.status in ['approved', 'rejected']
           && resource.data.status == 'pending';
         allow delete: if isParent(fid);
       }
 
+      /* token push: hanya orang tua yang boleh membaca; orang tua hanya mendaftar token role 'parent',
+         anak hanya token role 'child' dengan uid-nya sendiri */
       match /tokens/{token} {
-        allow read, write: if isParent(fid) || isChildOf(fid);
+        allow read: if isParent(fid);
+        allow create, update: if (isParent(fid) && request.resource.data.role == 'parent')
+          || (isChildOf(fid) && request.resource.data.role == 'child' && request.resource.data.uid == request.auth.uid);
+        allow delete: if isParent(fid) || (isChildOf(fid) && resource.data.uid == request.auth.uid);
       }
     }
 

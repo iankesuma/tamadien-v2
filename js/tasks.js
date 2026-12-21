@@ -164,10 +164,8 @@
     T('Menutup pintu & jendela saat hujan', 'rumah', 10),
     T('Membantu Ibu membawa belanjaan', 'rumah', 10),
     T('Menjaga kebersihan kamar sendiri', 'rumah', 10),
-    T(' membantu adik beres-beres…', 'rumah', 10)
+    T('Menyiapkan hidangan berbuka / makan malam', 'rumah', 15)
   ];
-  /* perbaiki satu judul yang salah ketik */
-  SEED[SEED.length - 1] = T('Menyiapkan hidangan berbuka / makan malam', 'rumah', 15);
 
   window.TD_TASKS = {
     CATS: CATS,

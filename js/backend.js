@@ -64,7 +64,28 @@
     var subCbs = [];
     var unsubs = [];
     var curSession = null;
-    var state = { family: null, children: [], tasks: [], reports: [] };
+    var state = { family: null, children: [], tasks: [], reports: [], ready: false, pendingCount: 0 };
+    var recentReports = [], pendingReports = [];
+    function tsMs(ts) {
+      if (!ts) return 0;
+      if (ts.toDate) return ts.toDate().getTime();
+      if (ts.seconds) return ts.seconds * 1000;
+      return Number(ts) || 0;
+    }
+    /* gabungkan 120 laporan terbaru (riwayat) + SEMUA laporan pending tanpa batas,
+       supaya laporan lama tidak pernah hilang dari antrean orang tua saat katalog 150 kegiatan */
+    function rebuildReports() {
+      var map = {}, i;
+      for (i = 0; i < recentReports.length; i++) map[recentReports[i].id] = recentReports[i];
+      for (i = 0; i < pendingReports.length; i++) {
+        var r = pendingReports[i];
+        if (!map[r.id]) map[r.id] = r;
+      }
+      var arr = Object.keys(map).map(function (k) { return map[k]; });
+      arr.sort(function (a, b) { return tsMs(b.createdAt) - tsMs(a.createdAt); });
+      state.reports = arr;
+      state.pendingCount = arr.filter(function (x) { return x.status === 'pending'; }).length;
+    }
 
     function emitAuth(s) {
       curSession = s;
@@ -76,7 +97,8 @@
     function stopSubs() {
       unsubs.forEach(function (u) { try { u(); } catch (e) {} });
       unsubs = [];
-      state = { family: null, children: [], tasks: [], reports: [] };
+      recentReports = []; pendingReports = [];
+      state = { family: null, children: [], tasks: [], reports: [], ready: false, pendingCount: 0 };
     }
 
     function childAuth() {
@@ -89,11 +111,13 @@
     /* Rules: dokumen families/{uid} harus ADA sebelum menulis subkoleksi (tasks/children),
        karena isParent(fid) memakai exists(families/{fid}) yang dievaluasi pada state SEBELUM batch.
        Jadi: tulis families/{uid} dulu (commit), baru batch tasks terpisah. */
+    var CATALOG_V = function () { return (window.TD_TASKS && window.TD_TASKS.SEED ? window.TD_TASKS.SEED.length : 0); };
+    /* id dokumen tetap per kegiatan (seed-<i>) → aman dipanggil berulang / balapan (overwrite, bukan duplikat) */
     function seedTasks(fid) {
       var batch = db.batch();
       window.TD_TASKS.SEED.forEach(function (t, i) {
-        batch.set(db.collection('families/' + fid + '/tasks').doc(), {
-          title: t.title, category: t.category, points: t.points, order: i,
+        batch.set(db.collection('families/' + fid + '/tasks').doc('seed-' + i), {
+          title: t.title, category: t.category, points: t.points, order: i, seed: i,
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
       });
@@ -101,28 +125,35 @@
     }
     /* tambahkan kegiatan bawaan yang belum ada (mis. setelah katalog diperluas ke 150 kegiatan) */
     function backfillTasks(fid) {
+      if (backfilling[fid]) return Promise.resolve(null);
+      backfilling[fid] = 1;
       return db.collection('families/' + fid + '/tasks').get().then(function (qs) {
         var have = {};
-        qs.forEach(function (d) { have[d.data().title] = 1; });
+        qs.forEach(function (d) { have[d.id] = 1; have['t:' + d.data().title] = 1; });
         var batch = db.batch(), n = 0;
         window.TD_TASKS.SEED.forEach(function (t, i) {
-          if (have[t.title]) return;
-          batch.set(db.collection('families/' + fid + '/tasks').doc(), {
-            title: t.title, category: t.category, points: t.points, order: i,
+          if (have['seed-' + i] || have['t:' + t.title]) return;
+          batch.set(db.collection('families/' + fid + '/tasks').doc('seed-' + i), {
+            title: t.title, category: t.category, points: t.points, order: i, seed: i,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
           n++;
         });
         return n ? batch.commit() : null;
-      }).catch(function (e) { console.warn('backfill tasks gagal', e && e.message); });
+      }).then(function () {
+        return db.doc('families/' + fid).update({ tasksVersion: CATALOG_V() });
+      }).catch(function (e) { console.warn('backfill tasks gagal', e && e.message); })
+        .then(function () { delete backfilling[fid]; });
     }
+    var backfilling = {};
     function ensureFamily(uid, email) {
       var ref = db.doc('families/' + uid);
       return ref.get().then(function (d) {
         if (d.exists) return null;
         return ref.set({
           parentEmail: email || '', createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        }).then(function () { return seedTasks(uid); });
+        }).then(function () { return seedTasks(uid); })
+          .then(function () { return ref.update({ tasksVersion: CATALOG_V() }); });
       });
     }
 
@@ -135,6 +166,13 @@
           db.doc('users/' + user.uid).get().then(function (u) {
             if (u.exists && u.data().role === 'child' && u.data().familyId) {
               startFamily(u.data().familyId, { role: 'child', uid: user.uid, familyId: u.data().familyId, childId: u.data().childId || user.uid });
+              return;
+            }
+            /* akun yatim: akun anak (anak.*@tamadien.id) tanpa indeks users/{uid} (mis. pendaftaran gagal separuh).
+               Jangan pernah diperlakukan sebagai orang tua — keluarkan dengan aman. */
+            if (/^anak\..+@tamadien\.id$/i.test(user.email || '')) {
+              auth.signOut().catch(function () {});
+              emitAuth(null);
               return;
             }
             return db.doc('families/' + user.uid).get().then(function (fam) {
@@ -156,10 +194,16 @@
       stopSubs();
       curSession = session;
       var base = db.collection('families').doc(fid);
+      var needBackfill = false;
       if (session.role === 'parent') {
-        backfillTasks(fid);
         unsubs.push(base.onSnapshot(function (d) {
-          state.family = d.exists ? Object.assign({ id: d.id }, d.data()) : { id: fid };
+          var fam = d.exists ? Object.assign({ id: d.id }, d.data()) : { id: fid };
+          state.family = fam;
+          /* backfill hanya saat versi katalog kegiatan berubah (kegiatan yang dihapus ortu tidak muncul lagi tiap login) */
+          if (d.exists && Number(fam.tasksVersion || 0) !== CATALOG_V()) {
+            needBackfill = true;
+            backfillTasks(fid).then(function () { needBackfill = false; });
+          }
           emitData();
         }));
       } else {
@@ -167,16 +211,24 @@
       }
       unsubs.push(base.collection('children').onSnapshot(function (qs) {
         state.children = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        state.ready = true;
         emitData();
-      }));
+      }, function (e) { console.warn('children listener', e && e.message); }));
       unsubs.push(base.collection('tasks').orderBy('createdAt', 'asc').onSnapshot(function (qs) {
         state.tasks = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
         emitData();
       }));
       unsubs.push(base.collection('reports').orderBy('createdAt', 'desc').limit(120).onSnapshot(function (qs) {
-        state.reports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        recentReports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        rebuildReports();
         emitData();
       }));
+      /* semua laporan pending (tanpa limit) — supaya antrean orang tua tidak terpotong */
+      unsubs.push(base.collection('reports').where('status', '==', 'pending').onSnapshot(function (qs) {
+        pendingReports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        rebuildReports();
+        emitData();
+      }, function (e) { console.warn('pending listener', e && e.message); }));
       emitAuth(session);
     }
 
@@ -238,7 +290,21 @@
 
     backend.removeChild = function (childId) {
       var fid = curSession.familyId;
-      return db.doc('families/' + fid + '/children/' + childId).delete().catch(function (e) { throw new Error(errMsg(e)); });
+      return db.doc('families/' + fid + '/children/' + childId).delete()
+        .then(function () {
+          /* hapus token push milik anak ini supaya tidak menerima notifikasi keluarga lagi */
+          return db.collection('families/' + fid + '/tokens').where('uid', '==', childId).get().then(function (qs) {
+            if (qs.empty) return null;
+            var b = db.batch();
+            qs.forEach(function (d) { b.delete(d.ref); });
+            return b.commit();
+          });
+        })
+        .then(function () {
+          /* hapus indeks akun anak (bila rules mengizinkan); bila ditolak, app tetap menolak login anak */
+          return db.doc('users/' + childId).delete().catch(function () { return null; });
+        })
+        .catch(function (e) { throw new Error(errMsg(e)); });
     };
 
     backend.renameChild = function (childId, name) {
@@ -281,6 +347,7 @@
     backend.reportTask = function (childId, task) { return backend.reportTasks(childId, [task]); };
 
     backend.decideReport = function (reportId, status) {
+      if (status !== 'approved' && status !== 'rejected') return Promise.reject(new Error('Status tidak dikenal.'));
       var fid = curSession.familyId;
       var repRef = db.doc('families/' + fid + '/reports/' + reportId);
       return db.runTransaction(function (tr) {
@@ -317,6 +384,12 @@
       return db.doc('families/' + fid + '/children/' + childId).update({ farm: farm })
         .catch(function (e) { throw new Error(errMsg(e)); });
     };
+    /* progres bintang game per anak: {gameId:{stage:stars}} (field 'games' di dokumen anak) */
+    backend.saveProgress = function (childId, games) {
+      var fid = curSession.familyId;
+      return db.doc('families/' + fid + '/children/' + childId).update({ games: games || {} })
+        .catch(function (e) { console.warn('simpan progres game gagal', e && e.message); });
+    };
 
     backend.savePushToken = function (token, role, uid) {
       if (!curSession || !token) return Promise.resolve();
@@ -344,19 +417,23 @@
       return null;
     }
     function fresh() {
-      var s = { family: { id: 'demo', name: 'Keluarga Demo' }, children: [], tasks: [], reports: [], session: null };
+      var s = { family: { id: 'demo', name: 'Keluarga Demo', tasksVersion: window.TD_TASKS.SEED.length }, children: [], tasks: [], reports: [], session: null };
       window.TD_TASKS.SEED.forEach(function (t, i) {
         s.tasks.push({ id: 't' + (i + 1), title: t.title, category: t.category, points: t.points, createdAt: Date.now() + i });
       });
       return s;
     }
     if (!state) state = load() || fresh();
+    if (!state.family) state.family = { id: 'demo', name: 'Keluarga Demo' };
 
     function persist() {
       try { localStorage.setItem(DEMO_KEY, JSON.stringify(state)); } catch (e) {}
     }
     function emit() {
-      var snap = { family: state.family, children: state.children, tasks: state.tasks, reports: state.reports };
+      var snap = {
+        family: state.family, children: state.children, tasks: state.tasks, reports: state.reports,
+        ready: true, pendingCount: state.reports.filter(function (r) { return r.status === 'pending'; }).length
+      };
       subCbs.forEach(function (cb) { try { cb(snap); } catch (e) { console.error(e); } });
     }
     function emitAuth() {
@@ -364,7 +441,10 @@
       authCbs.forEach(function (cb) { try { cb(ses); } catch (e) { console.error(e); } });
     }
 
+    /* backfill hanya sekali per versi katalog: kegiatan bawaan yang sengaja dihapus tidak kembali sendiri */
     function demoBackfill() {
+      var want = window.TD_TASKS.SEED.length;
+      if (Number(state.family.tasksVersion || 0) === want) return 0;
       var have = {};
       state.tasks.forEach(function (t) { have[t.title] = 1; });
       var added = 0;
@@ -373,7 +453,8 @@
         state.tasks.push({ id: 'b' + i, title: t.title, category: t.category, points: t.points, order: i, createdAt: Date.now() + i });
         added++;
       });
-      if (added) persist();
+      state.family.tasksVersion = want;
+      persist();
       return added;
     }
     backend.init = function () {
@@ -415,7 +496,12 @@
       return Promise.resolve();
     };
     backend.createChild = function (o) {
-      var code = (o.code || U.genCode()).toUpperCase();
+      var code = String(o.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!code) {
+        do { code = U.genCode(); } while (state.children.some(function (x) { return x.code === code; }));
+      }
+      if (code.length !== 8) return Promise.reject(new Error('Kode anak harus 8 karakter.'));
+      if (state.children.some(function (x) { return x.code === code; })) return Promise.reject(new Error('Kode sudah dipakai anak lain.'));
       var c = { id: 'c' + Date.now().toString(36), name: o.name, animal: o.animal, code: code, xp: 0, points: 0, coins: 0, createdAt: Date.now() };
       state.children.push(c);
       persist(); emit();
@@ -460,6 +546,7 @@
     };
     backend.reportTask = function (childId, task) { return backend.reportTasks(childId, [task]); };
     backend.decideReport = function (reportId, status) {
+      if (status !== 'approved' && status !== 'rejected') return Promise.reject(new Error('Status tidak dikenal.'));
       var rep = null;
       state.reports.forEach(function (r) { if (r.id === reportId) rep = r; });
       if (!rep) return Promise.reject(new Error('Laporan tidak ditemukan.'));
@@ -482,6 +569,11 @@
     };
     backend.saveFarm = function (childId, farm) {
       state.children.forEach(function (c) { if (c.id === childId) c.farm = farm; });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.saveProgress = function (childId, games) {
+      state.children.forEach(function (c) { if (c.id === childId) c.games = games || {}; });
       persist(); emit();
       return Promise.resolve();
     };

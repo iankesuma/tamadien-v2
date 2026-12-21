@@ -772,3 +772,9 @@ body.game-on { overflow: hidden; }
   100% { transform: translateY(-16px) rotate(-4deg) scale(.95); opacity: 0; }
 }
 .pet-stage .pet-tap-hint { margin-top: 6px; }
+
+/* chip di dalam modal dibuat membungkus baris (bukan scroll horizontal) agar tidak terpotong di layar 360px */
+.modal-card .chips { flex-wrap: wrap; overflow-x: visible; }
+.modal-card .chips .chip { flex: 0 0 auto; }
+/* tip game tidak menutupi isi canvas: dibuat pil kecil di bawah HUD */
+.game-tip { max-width: calc(100% - 28px); text-align: center; }

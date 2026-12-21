@@ -9,8 +9,14 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  /* tanggal WIB (Asia/Jakarta) agar konsisten antara HP anak & orang tua */
+  var dayFmt = null;
+  try {
+    dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
+  } catch (e) { dayFmt = null; }
   function dayKey(d) {
     var x = d || new Date();
+    if (dayFmt) { try { return dayFmt.format(x); } catch (e) {} }
     return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
   }
   function fmtDate(ts) {
@@ -49,27 +55,33 @@
     root.innerHTML = '<div class="modal-back" data-close="1"><div class="modal-card" role="dialog" aria-modal="true">' +
       (opts.title ? '<div class="modal-head"><h3>' + esc(opts.title) + '</h3><button class="iconbtn" data-close="1" aria-label="Tutup">✕</button></div>' : '') +
       '<div class="modal-body">' + html + '</div></div></div>';
+    root._tdOnClose = opts.onClose || null;
     root.querySelector('.modal-back').addEventListener('click', function (e) {
       if (e.target.dataset.close) closeModal();
     });
     if (opts.onOpen) opts.onOpen(root.querySelector('.modal-card'));
     return root;
   }
-  function closeModal() { $('#modal-root').innerHTML = ''; }
+  function closeModal() {
+    var root = $('#modal-root');
+    var cb = root && root._tdOnClose;
+    if (root) { root._tdOnClose = null; root.innerHTML = ''; }
+    if (cb) { try { cb(); } catch (e) {} }
+  }
+  function clearModals() { var root = $('#modal-root'); if (root) { root._tdOnClose = null; root.innerHTML = ''; } }
 
   function confirmDialog(title, text, okLabel, cancelLabel) {
     return new Promise(function (resolve) {
+      var done = false;
+      function fin(v) { if (done) return; done = true; closeModal(); resolve(v); }
       modal('<p class="modal-text">' + esc(text) + '</p>' +
         '<div class="modal-actions"><button class="btn btn-ghost" data-x="0">' + esc(cancelLabel || 'Batal') + '</button>' +
         '<button class="btn btn-primary" data-x="1">' + esc(okLabel || 'Ya') + '</button></div>', {
         title: title,
+        onClose: function () { if (!done) { done = true; resolve(false); } },
         onOpen: function (card) {
           card.querySelectorAll('[data-x]').forEach(function (b) {
-            b.addEventListener('click', function () {
-              var v = b.dataset.x === '1';
-              closeModal();
-              resolve(v);
-            });
+            b.addEventListener('click', function () { fin(b.dataset.x === '1'); });
           });
         }
       });
@@ -103,13 +115,15 @@
   }
 
   function initials(name) {
-    var p = String(name || '?').trim().split(/\s+/);
-    return (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase();
+    var s = String(name == null ? '' : name).trim();
+    if (!s) return '?';
+    var p = s.split(/\s+/);
+    return ((p[0][0] || '') + (p[1] ? (p[1][0] || '') : '')).toUpperCase() || '?';
   }
 
   window.TD_UI = {
     $: $, $all: $all, esc: esc, dayKey: dayKey, fmtDate: fmtDate, timeAgo: timeAgo,
-    toast: toast, modal: modal, closeModal: closeModal, confirmDialog: confirmDialog,
+    toast: toast, modal: modal, closeModal: closeModal, clearModals: clearModals, confirmDialog: confirmDialog,
     genCode: genCode, logoSVG: logoSVG, initials: initials
   };
 })();
