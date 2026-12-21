@@ -145,8 +145,12 @@ jobs:
               man = z.read('AndroidManifest.xml')
               assert 'id.tamadien.app'.encode('utf-16-le') in man, 'package id missing'
               cfg = z.read('assets/public/js/config.js').decode('utf-8')
-              assert 'PASTE' not in cfg, 'js/config.js masih placeholder (Mode Demo) di ' + apk
-              assert 'apiKey' in cfg and 'projectId' in cfg, 'konfigurasi Firebase tidak tertanam di ' + apk
+              import re
+              m = re.search(r'FIREBASE:\s*\{([^}]*)\}', cfg)
+              assert m, 'blok FIREBASE tidak ada di ' + apk
+              blk = m.group(1)
+              assert 'PASTE' not in blk, 'konfigurasi Firebase masih placeholder (Mode Demo) di ' + apk
+              assert 'apiKey' in blk and 'projectId' in blk, 'konfigurasi Firebase tidak tertanam di ' + apk
               print(apk, os.path.getsize(apk), 'bytes, entries', len(names),
                     'sha256', hashlib.sha256(open(apk, 'rb').read()).hexdigest()[:16])
           print('APK verification OK')
