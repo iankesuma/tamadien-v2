@@ -7,7 +7,7 @@
   var B = null;
   var session = null;
   var data = { family: null, children: [], tasks: [], reports: [] };
-  var view = { tab: null, cat: 'all', paMode: 'login', childTasksLoaded: false };
+  var view = { tab: null, cat: 'all', paMode: 'login', childTasksLoaded: false, histMonth: null, histDay: null, goalChild: null };
   var booted = false;
   var seenPending = {};
   var seenDecision = {};
@@ -354,6 +354,7 @@
       if (view.tab === 'reports') v.innerHTML = htmlParentReports();
       else if (view.tab === 'children') v.innerHTML = htmlParentChildren();
       else if (view.tab === 'tasks') v.innerHTML = htmlParentTasks();
+      else if (view.tab === 'goals') v.innerHTML = htmlParentGoals();
       else v.innerHTML = htmlProfile();
       bindParentActions(v);
     } else {
@@ -388,7 +389,7 @@
   function renderNav() {
     var nav = $('#nav');
     var tabs = session.role === 'parent'
-      ? [['reports', '📩', 'Laporan'], ['children', '🧒', 'Anak'], ['tasks', '📋', 'Tugas'], ['profile', '⚙️', 'Profil']]
+      ? [['reports', '📩', 'Laporan'], ['children', '🧒', 'Anak'], ['tasks', '📋', 'Tugas'], ['goals', '🎁', 'Hadiah'], ['profile', '⚙️', 'Profil']]
       : [['home', '🏡', 'Beranda'], ['tasks', '✅', 'Kegiatan'], ['history', '🕘', 'Riwayat'], ['game', '🎮', 'Game'], ['profile', '⚙️', 'Profil']];
     nav.innerHTML = tabs.map(function (t) {
       return '<button class="nav-item' + (view.tab === t[0] ? ' active' : '') + '" data-tab="' + t[0] + '"><span class="nav-ico">' + t[1] + '</span><span>' + t[2] + '</span></button>';
@@ -396,8 +397,10 @@
     $all('.nav-item', nav).forEach(function (b) {
       b.addEventListener('click', function () {
         sfx('tap');
+        if (view.tab === b.dataset.tab) { view.histDay = null; }
         view.tab = b.dataset.tab;
         view.cat = 'all';
+        view.histDay = null;
         render();
         window.scrollTo(0, 0);
       });
@@ -538,6 +541,160 @@
   }
 
   /* ============================================================
+     ORANG TUA — HADIAH / GOALS
+     ============================================================ */
+  var GOAL_TEMPLATES = [
+    { e: '🧸', n: 'Boneka Lucu' }, { e: '🤖', n: 'Robot Mainan' }, { e: '🚲', n: 'Sepeda Baru' },
+    { e: '👟', n: 'Sepatu Baru' }, { e: '📚', n: 'Buku Cerita' }, { e: '🧱', n: 'Lego / Balok' },
+    { e: '⚽', n: 'Bola Baru' }, { e: '🎸', n: 'Gitar Kecil' }, { e: '📱', n: 'Tablet Baru' },
+    { e: '🎮', n: 'Konsol Game' }, { e: '🎨', n: 'Alat Gambar' }, { e: '🎒', n: 'Tas Sekolah' },
+    { e: '⌚', n: 'Jam Tangan' }, { e: '🐹', n: 'Hamster Lucu' }, { e: '🚁', n: 'Drone Mainan' },
+    { e: '🛴', n: 'Skuter' }, { e: '🏊', n: 'Kursus Renang' }, { e: '🎡', n: 'Main ke Taman' },
+    { e: '🍦', n: 'Es Krim Spesial' }, { e: '🍕', n: 'Makan Pizza' }, { e: '🎂', n: 'Kue Ulang Tahun' },
+    { e: '👕', n: 'Baju Baru' }, { e: '🧩', n: 'Puzzle Besar' }, { e: '🚗', n: 'Mobil Mainan' },
+    { e: '🛏️', n: 'Kamar Baru' }, { e: '🎁', n: 'Hadiah Kejutan' }
+  ];
+  var GOAL_PTS = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+
+  function fmtNum(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+
+  function htmlParentGoals() {
+    var h = '<div class="page">';
+    var total = 0, active = 0;
+    data.children.forEach(function (c) {
+      (Array.isArray(c.goals) ? c.goals : []).forEach(function (g) { total++; if (!g.claimed) active++; });
+    });
+    h += '<section class="hero hero-parent"><div class="hero-row"><div><h2>Hadiah & Target</h2><p>' +
+      (total ? active + ' target aktif dari ' + total + ' hadiah' : 'Buat target seru, hadiahnya muncul di aplikasi anak!') +
+      '</p></div><div class="hero-emoji">🎁</div></div></section>';
+    if (!data.children.length) {
+      h += '<div class="empty"><div class="empty-ico">🧒</div><b>Belum ada anak terdaftar</b><p>Tambahkan profil anak dulu untuk membuat hadiah.</p>' +
+        '<button class="btn btn-primary" data-act="go-children">Tambah Anak</button></div></div>';
+      return h;
+    }
+    h += '<button class="btn btn-primary btn-block" data-act="add-goal">🎁 Buat Hadiah Baru</button>';
+    h += '<p class="muted center small-note">Hadiah tampil di Beranda anak lengkap dengan progress poinnya. Saat poin anak mencapai target, kamu yang menyerahkan hadiahnya.</p>';
+    var any = false;
+    data.children.forEach(function (c) {
+      var gs = (Array.isArray(c.goals) ? c.goals.slice() : []).sort(function (a, b) {
+        return (a.claimed ? 1 : 0) - (b.claimed ? 1 : 0) || (a.target || 0) - (b.target || 0);
+      });
+      if (!gs.length) return;
+      any = true;
+      var pts = Number(c.points) || 0;
+      h += '<h3 class="sec-title">🧒 ' + esc(c.name) + ' <small>· ' + fmtNum(pts) + ' poin</small></h3><div class="list">';
+      gs.forEach(function (g) {
+        var tgt = Math.max(1, Number(g.target) || 1);
+        var pct = Math.max(0, Math.min(1, pts / tgt));
+        var reached = pts >= tgt;
+        var note = g.claimed
+          ? '✅ Sudah diberikan' + (g.claimedAt ? ' · ' + U.fmtDate(g.claimedAt) : '')
+          : (reached ? '🏆 Target tercapai — saatnya serahkan hadiahnya!' : '💪 ' + fmtNum(tgt - pts) + ' poin lagi (dari ' + fmtNum(tgt) + ' poin)');
+        h += '<div class="card goal-card' + (g.claimed ? ' goal-done' : '') + (reached && !g.claimed ? ' goal-ready' : '') + '">' +
+          '<div class="goal-emoji">' + esc(g.icon || '🎁') + '</div>' +
+          '<div class="goal-main"><b>' + esc(g.title) + '</b>' +
+          '<small>' + fmtNum(pts) + ' / ' + fmtNum(tgt) + ' poin</small>' +
+          '<div class="xpbar"><i style="width:' + Math.round(pct * 100) + '%"></i></div>' +
+          '<small class="goal-note">' + note + '</small>' +
+          '<div class="goal-btns">' +
+            (g.claimed ? '' : '<button class="btn btn-ghost btn-sm" data-goal-claim="' + esc(c.id + '|' + g.id) + '">✓ Sudah diberikan</button>') +
+            '<button class="btn btn-ghost btn-sm danger" data-goal-del="' + esc(c.id + '|' + g.id) + '">Hapus</button></div>' +
+          '</div></div>';
+      });
+      h += '</div>';
+    });
+    if (!any) {
+      h += '<div class="empty"><div class="empty-ico">🎁</div><b>Belum ada hadiah</b><p>Contoh: 100.000 poin untuk Sepeda Baru, atau 500 poin untuk Boneka Lucu.</p></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function openAddGoal() {
+    if (!data.children.length) { U.toast('Tambah anak dulu ya.', 'warn'); return; }
+    var kids = data.children;
+    var picked = view.goalChild && childById(view.goalChild) ? view.goalChild : kids[0].id;
+    var h = '';
+    if (kids.length > 1) {
+      h += '<p class="field-label">Untuk anak</p><div class="chips" id="ag-kids">' +
+        kids.map(function (c) {
+          return '<button type="button" class="chip' + (c.id === picked ? ' active' : '') + '" data-gk="' + esc(c.id) + '">' + esc(c.name) + ' · ' + fmtNum(c.points || 0) + '</button>';
+        }).join('') + '</div>';
+    } else {
+      h += '<p class="muted small-note">Untuk: <b>' + esc(kids[0].name) + '</b> (' + fmtNum(kids[0].points || 0) + ' poin)</p>';
+    }
+    h += '<p class="field-label">Pilih hadiah (ketuk salah satu)</p>' +
+      '<div class="tpl-grid" id="ag-tpl">' + GOAL_TEMPLATES.map(function (t, i) {
+        return '<button type="button" class="tpl-item" data-tpl="' + i + '"><span>' + t.e + '</span><small>' + esc(t.n) + '</small></button>';
+      }).join('') + '</div>' +
+      '<label class="field">Nama hadiah<input id="ag-title" maxlength="40" placeholder="mis. Sepeda baru" autocomplete="off"></label>' +
+      '<p class="field-label">Target poin</p><div class="chips" id="ag-pts">' + GOAL_PTS.map(function (p) {
+        return '<button type="button" class="chip" data-gp="' + p + '">' + fmtNum(p) + '</button>';
+      }).join('') + '</div>' +
+      '<label class="field">Atau tulis sendiri<input id="ag-target" type="number" inputmode="numeric" min="10" max="1000000" placeholder="mis. 100000"></label>' +
+      '<p class="goal-err" id="ag-err"></p>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" type="button" data-close="1">Batal</button>' +
+      '<button class="btn btn-primary" type="button" id="ag-save">🎁 Buat Hadiah</button></div>';
+    var st = { childId: picked, icon: '🎁', tplName: '' };
+    U.modal(h, {
+      title: 'Buat Hadiah / Goals',
+      onOpen: function (card) {
+        var titleEl = card.querySelector('#ag-title');
+        var tgtEl = card.querySelector('#ag-target');
+        var errEl = card.querySelector('#ag-err');
+        card.querySelectorAll('[data-gk]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            st.childId = b.dataset.gk; view.goalChild = st.childId;
+            card.querySelectorAll('[data-gk]').forEach(function (x) { x.classList.toggle('active', x === b); });
+            sfx('tap');
+          });
+        });
+        card.querySelectorAll('[data-tpl]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var t = GOAL_TEMPLATES[Number(b.dataset.tpl)] || GOAL_TEMPLATES[0];
+            card.querySelectorAll('[data-tpl]').forEach(function (x) { x.classList.toggle('active', x === b); });
+            st.icon = t.e;
+            /* isi nama hadiah otomatis bila masih kosong / masih nama template sebelumnya */
+            var cur = titleEl.value.trim();
+            if (!cur || cur === st.tplName) { titleEl.value = t.n; }
+            st.tplName = t.n;
+            sfx('pop');
+          });
+        });
+        card.querySelectorAll('[data-gp]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            tgtEl.value = b.dataset.gp;
+            card.querySelectorAll('[data-gp]').forEach(function (x) { x.classList.toggle('active', x === b); });
+            errEl.textContent = '';
+            sfx('tap');
+          });
+        });
+        tgtEl.addEventListener('input', function () {
+          card.querySelectorAll('[data-gp]').forEach(function (x) { x.classList.toggle('active', x.dataset.gp === tgtEl.value); });
+        });
+        card.querySelector('#ag-save').addEventListener('click', function () {
+          var title = titleEl.value.trim();
+          var target = Math.round(Number(tgtEl.value) || 0);
+          if (!title) { errEl.textContent = 'Nama hadiah wajib diisi.'; titleEl.focus(); return; }
+          if (!(target >= 10)) { errEl.textContent = 'Target poin minimal 10.'; tgtEl.focus(); return; }
+          if (target > 1000000) { errEl.textContent = 'Target poin maksimal 1.000.000.'; tgtEl.focus(); return; }
+          var btn = card.querySelector('#ag-save');
+          btn.disabled = true;
+          B.addGoal(st.childId, { title: title, icon: st.icon, target: target }).then(function () {
+            sfx('levelup');
+            U.closeModal();
+            U.toast('🎁 Hadiah "' + title + '" dibuat! Muncul di aplikasi anak.', 'ok');
+            render();
+          }).catch(function (e) {
+            btn.disabled = false;
+            errEl.textContent = (e && e.message) || 'Gagal menyimpan hadiah.';
+          });
+        });
+      }
+    });
+  }
+
+  /* ============================================================
      ANAK — BERANDA (PET)
      ============================================================ */
   function htmlChildHome() {
@@ -572,6 +729,32 @@
       '<div class="card stat"><span class="stat-ico">✅</span><b>' + approvedToday.length + '</b><small>Disetujui hari ini</small></div>' +
       '<div class="card stat"><span class="stat-ico">💰</span><b>+' + sumToday + '</b><small>Poin hari ini</small></div>' +
     '</div>';
+
+    /* --- Hadiah Impian (goals dari orang tua) --- */
+    var goals = (Array.isArray(c.goals) ? c.goals.slice() : []).sort(function (a, b) {
+      return (a.claimed ? 1 : 0) - (b.claimed ? 1 : 0) || (a.target || 0) - (b.target || 0);
+    });
+    if (goals.length) {
+      var myPts = Number(c.points) || 0;
+      h += '<h3 class="sec-title">🎯 Hadiah Impian</h3><div class="list goal-list">';
+      goals.forEach(function (g) {
+        var tgt = Math.max(1, Number(g.target) || 1);
+        var pct = Math.max(0, Math.min(1, myPts / tgt));
+        var reached = myPts >= tgt;
+        var note = g.claimed
+          ? '🎉 Sudah diberikan orang tua. Kamu hebat!'
+          : (reached ? '✨ Siap diambil! Tunjukkan ke orang tua 🎉' : '💪 ' + Math.max(0, tgt - myPts) + ' poin lagi!');
+        h += '<div class="card goal-card' + (g.claimed ? ' goal-done' : '') + (reached && !g.claimed ? ' goal-ready' : '') + '">' +
+          '<div class="goal-emoji">' + esc(g.icon || '🎁') + '</div>' +
+          '<div class="goal-main"><b>' + esc(g.title) + '</b>' +
+          '<small>' + myPts + ' / ' + tgt + ' poin</small>' +
+          '<div class="xpbar"><i style="width:' + Math.round(pct * 100) + '%"></i></div>' +
+          '<small class="goal-note">' + note + '</small></div>' +
+          (reached && !g.claimed ? '<div class="goal-badge">🏆</div>' : '') +
+          '</div>';
+      });
+      h += '</div>';
+    }
 
     h += '<button class="btn btn-primary btn-block btn-big" data-act="go-tasks">📝 Lapor Kegiatan Baik</button>';
     var pend = todayReports(c.id).filter(function (r) { return r.status === 'pending'; });
@@ -676,22 +859,119 @@
   }
 
   /* ============================================================
-     ANAK — RIWAYAT
+     ANAK — RIWAYAT (kalender bulanan → pilih tanggal → kegiatan hari itu)
      ============================================================ */
+  var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  var HARI_PENDEK = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+  var HARI_PANJANG = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+  function curMonthKey() { return U.dayKey().slice(0, 7); }
+  function shiftMonthKey(key, delta) {
+    var y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7)) + delta;
+    var d = new Date(y, m - 1, 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function reportDay(r) {
+    if (r.day) return r.day;
+    var ts = tsOf(r.createdAt);
+    return ts ? U.dayKey(new Date(ts)) : '';
+  }
+  function dayLabel(key) {
+    var y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7)), dd = Number(key.slice(8, 10));
+    var d = new Date(y, m - 1, dd);
+    return HARI_PANJANG[d.getDay()] + ', ' + dd + ' ' + BULAN[m - 1] + ' ' + y;
+  }
+
+  function historyDayList(mine, dayKeyStr) {
+    var list = mine.filter(function (r) { return reportDay(r) === dayKeyStr; });
+    var approved = list.filter(function (r) { return r.status === 'approved'; });
+    var pts = approved.reduce(function (a, r) { return a + (r.points || 0); }, 0);
+    var h = '<div class="cal-day-head"><button class="link-btn" type="button" data-hist-back="1">‹ Kalender</button>' +
+      '<b>' + esc(dayLabel(dayKeyStr)) + '</b></div>';
+    h += '<div class="cal-day-sum"><span class="pill pill-ok">✓ ' + approved.length + ' disetujui</span>' +
+      '<span class="pill pill-wait">+' + pts + ' poin</span>' +
+      (list.length > approved.length ? '<span class="pill pill-muted">' + (list.length - approved.length) + ' lainnya</span>' : '') + '</div>';
+    if (!list.length) {
+      h += '<div class="card cal-empty"><b>Tidak ada kegiatan tercatat</b><small>Di hari ini belum ada laporan kegiatan.</small></div>';
+      return h;
+    }
+    function order(r) { return r.status === 'pending' ? 0 : (r.status === 'approved' ? 1 : 2); }
+    list = list.slice().sort(function (a, b) { return order(a) - order(b) || tsOf(b.createdAt) - tsOf(a.createdAt); });
+    h += '<div class="list">' + list.map(function (r) {
+      var cat = window.TD_TASKS.cat(r.category);
+      return '<div class="card task-card"><span class="task-cat" style="background:' + cat.color + '">' + cat.icon + '</span>' +
+        '<div class="task-main"><b>' + esc(r.title) + '</b><small>' + esc(cat.name) + ' · +' + (r.points || 0) + ' poin</small></div>' +
+        '<div class="task-act">' + statusPill(r.status) + '</div></div>';
+    }).join('') + '</div>';
+    return h;
+  }
+
   function htmlChildHistory() {
     var c = childById(session.childId) || { id: session.childId };
     var mine = data.reports.filter(function (r) { return r.childId === c.id; });
+    var thisMonth = curMonthKey();
+    var month = view.histMonth || thisMonth;
+    var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
     var h = '<div class="page page-child">';
-    h += '<section class="hero hero-child"><div class="hero-row"><div><h2>Riwayat Laporan</h2><p>' + mine.length + ' laporan tercatat</p></div><div class="hero-emoji">🕘</div></div></section>';
-    if (!mine.length) {
-      h += '<div class="empty"><div class="empty-ico">🕘</div><b>Belum ada laporan</b><p>Laporkan kegiatan baik pertamamu di tab Kegiatan.</p></div>';
+    h += '<section class="hero hero-child"><div class="hero-row"><div><h2>Riwayat Laporan</h2><p>' + mine.length + ' laporan tercatat · pilih tanggal di kalender</p></div><div class="hero-emoji">🕘</div></div></section>';
+
+    if (view.histDay) {
+      h += historyDayList(mine, view.histDay);
+      h += '</div>';
+      return h;
+    }
+
+    /* statistik per tanggal pada bulan terpilih */
+    var byDay = {};
+    mine.forEach(function (r) {
+      var dk = reportDay(r);
+      if (!dk || dk.slice(0, 7) !== month) return;
+      var b = byDay[dk] || (byDay[dk] = { n: 0, ok: 0, no: 0, wait: 0, pts: 0 });
+      b.n++;
+      if (r.status === 'approved') { b.ok++; b.pts += (r.points || 0); }
+      else if (r.status === 'rejected') b.no++;
+      else b.wait++;
+    });
+    var monthTotal = 0, monthPts = 0, monthOk = 0;
+    Object.keys(byDay).forEach(function (k) { monthTotal += byDay[k].n; monthOk += byDay[k].ok; monthPts += byDay[k].pts; });
+
+    var nav = '<div class="cal-nav">' +
+      '<button class="cal-arrow" type="button" data-hist-prev="1" aria-label="Bulan sebelumnya">‹</button>' +
+      '<b>' + BULAN[m - 1] + ' ' + y + '</b>' +
+      '<button class="cal-arrow" type="button" data-hist-next="1" aria-label="Bulan berikutnya"' + (month >= thisMonth ? ' disabled' : '') + '>›</button>' +
+      '</div>';
+
+    var firstDow = new Date(y, m - 1, 1).getDay();          /* 0 = Minggu */
+    var lead = (firstDow + 6) % 7;                           /* Senin = 0 */
+    var daysInMonth = new Date(y, m, 0).getDate();
+    var cells = '';
+    for (var i = 0; i < lead; i++) cells += '<span class="cal-blank"></span>';
+    for (var d = 1; d <= daysInMonth; d++) {
+      var key = month + '-' + String(d).padStart(2, '0');
+      var st = byDay[key];
+      var isToday = key === U.dayKey();
+      var isFuture = key > U.dayKey();
+      var dots = '';
+      if (st) {
+        if (st.ok) dots += '<i class="dot ok"></i>';
+        if (st.wait) dots += '<i class="dot wait"></i>';
+        if (st.no) dots += '<i class="dot no"></i>';
+      }
+      cells += '<button class="cal-day' + (st ? ' has' : '') + (isToday ? ' today' : '') + (isFuture ? ' future' : '') + '" type="button" data-hist-day="' + key + '"' + (isFuture ? ' disabled' : '') + '>' +
+        '<span class="cal-num">' + d + '</span>' +
+        (st ? '<span class="cal-count">' + st.n + '</span>' : '') +
+        '<span class="cal-dots">' + dots + '</span></button>';
+    }
+    h += '<div class="card cal-card">' + nav +
+      '<div class="cal-grid cal-head">' + HARI_PENDEK.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
+      '<div class="cal-grid cal-days">' + cells + '</div>' +
+      '<div class="cal-legend"><span><i class="dot ok"></i> Disetujui</span><span><i class="dot wait"></i> Menunggu</span><span><i class="dot no"></i> Ditolak</span></div>' +
+      '</div>';
+    h += '<div class="cal-month-sum"><span>📅 ' + monthTotal + ' laporan bulan ini</span><span>✅ ' + monthOk + ' disetujui</span><span>⭐ +' + monthPts + ' poin</span></div>';
+    if (!monthTotal) {
+      h += '<div class="empty small-empty"><div class="empty-ico">🕘</div><b>Belum ada laporan di ' + BULAN[m - 1] + ' ' + y + '</b><p>Geser bulan untuk melihat bulan lain, atau lapor kegiatan di tab Kegiatan.</p></div>';
     } else {
-      h += '<div class="list">' + mine.map(function (r) {
-        var cat = window.TD_TASKS.cat(r.category);
-        return '<div class="card task-card"><span class="task-cat" style="background:' + cat.color + '">' + cat.icon + '</span>' +
-          '<div class="task-main"><b>' + esc(r.title) + '</b><small>' + U.fmtDate(r.createdAt) + ' · +' + (r.points || 0) + ' poin</small></div>' +
-          '<div class="task-act">' + statusPill(r.status) + '</div></div>';
-      }).join('') + '</div>';
+      h += '<p class="muted center small-note">Ketuk tanggal untuk melihat kegiatan di hari itu.</p>';
     }
     h += '</div>';
     return h;
@@ -879,6 +1159,40 @@
           .then(function (ok) { if (ok) B.removeTask(id).then(function () { U.toast('Tugas dihapus.'); }).catch(function (e) { U.toast(e.message, 'err'); }); });
       });
     });
+    /* ---------- hadiah / goals ---------- */
+    $all('[data-act="add-goal"]', v).forEach(function (b) {
+      b.addEventListener('click', function () { sfx('pop'); openAddGoal(); });
+    });
+    $all('[data-goal-claim]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var parts = String(b.dataset.goalClaim).split('|');
+        var cid = parts[0], gid = parts[1];
+        var c = childById(cid) || {};
+        var g = (c.goals || []).filter(function (x) { return x.id === gid; })[0] || {};
+        U.confirmDialog('Tandai hadiah sudah diberikan?',
+          'Hadiah "' + (g.title || 'hadiah') + '" akan ditandai sudah diberikan ke ' + (c.name || 'anak') + '. Poin anak tidak dikurangi.',
+          'Ya, sudah diberikan', 'Batal').then(function (ok) {
+          if (!ok) return;
+          B.claimGoal(cid, gid).then(function () {
+            sfx('levelup');
+            U.toast('🎉 Hadiah ditandai sudah diberikan ke ' + (c.name || 'anak') + '.', 'ok');
+          }).catch(function (e) { U.toast((e && e.message) || 'Gagal', 'err'); });
+        });
+      });
+    });
+    $all('[data-goal-del]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var parts = String(b.dataset.goalDel).split('|');
+        var cid = parts[0], gid = parts[1];
+        var c = childById(cid) || {};
+        var g = (c.goals || []).filter(function (x) { return x.id === gid; })[0] || {};
+        U.confirmDialog('Hapus hadiah?', 'Target "' + (g.title || 'hadiah') + '" akan dihapus dari aplikasi ' + (c.name || 'anak') + '.', 'Hapus', 'Batal')
+          .then(function (ok) {
+            if (!ok) return;
+            B.removeGoal(cid, gid).then(function () { U.toast('Hadiah dihapus.'); }).catch(function (e) { U.toast((e && e.message) || 'Gagal', 'err'); });
+          });
+      });
+    });
   }
 
   function bindChildActions(v) {
@@ -952,6 +1266,43 @@
     });
     $all('[data-report-batch]', v).forEach(function (b) {
       b.addEventListener('click', function () { openBatchReport(); });
+    });
+    /* ---------- riwayat: kalender bulanan ---------- */
+    $all('[data-hist-prev]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        sfx('tap');
+        view.histMonth = shiftMonthKey(view.histMonth || curMonthKey(), -1);
+        view.histDay = null;
+        render();
+      });
+    });
+    $all('[data-hist-next]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        sfx('tap');
+        view.histMonth = shiftMonthKey(view.histMonth || curMonthKey(), 1);
+        view.histDay = null;
+        render();
+      });
+    });
+    $all('[data-hist-day]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        sfx('tap');
+        var key = b.dataset.histDay;
+        view.histMonth = key.slice(0, 7);
+        view.histDay = key;
+        render();
+        window.scrollTo(0, 0);
+      });
+    });
+    $all('[data-hist-back]', v).forEach(function (b) {
+      b.addEventListener('click', function () {
+        sfx('tap');
+        view.histDay = null;
+        render();
+        window.scrollTo(0, 0);
+      });
     });
   }
 

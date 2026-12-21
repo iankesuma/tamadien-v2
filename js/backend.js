@@ -413,6 +413,47 @@
       }).catch(function () {});
     };
 
+    /* ---------- HADIAH / GOALS (array 'goals' di dokumen anak, ditulis orang tua) ----------
+       Disimpan di children/{id}.goals supaya anak bisa membacanya tanpa aturan tambahan
+       dan anak tidak bisa mengubahnya (rules anak hanya boleh update coins/farm/games). */
+    function withGoals(childId, mutate) {
+      var fid = curSession.familyId;
+      var ref = db.doc('families/' + fid + '/children/' + childId);
+      return db.runTransaction(function (tr) {
+        return tr.get(ref).then(function (snap) {
+          if (!snap.exists) throw new Error('Profil anak tidak ditemukan.');
+          var cur = Array.isArray(snap.data().goals) ? snap.data().goals.slice() : [];
+          var next = mutate(cur) || cur;
+          tr.update(ref, { goals: next });
+          return next;
+        });
+      }).catch(function (e) { throw new Error(errMsg(e)); });
+    }
+    backend.addGoal = function (childId, goal) {
+      if (!goal || !goal.title || !(Number(goal.target) > 0)) return Promise.reject(new Error('Hadiah belum lengkap.'));
+      return withGoals(childId, function (cur) {
+        if (cur.length >= 12) throw new Error('Maksimal 12 hadiah per anak. Hapus yang lain dulu.');
+        cur.push({
+          id: goal.id || ('g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)),
+          title: String(goal.title).slice(0, 60), icon: String(goal.icon || '🎁').slice(0, 8),
+          target: Math.max(1, Math.round(Number(goal.target) || 0)),
+          createdAt: Date.now(), claimed: false, claimedAt: 0
+        });
+        return cur;
+      });
+    };
+    backend.claimGoal = function (childId, goalId) {
+      return withGoals(childId, function (cur) {
+        cur.forEach(function (g) { if (g.id === goalId) { g.claimed = true; g.claimedAt = Date.now(); } });
+        return cur;
+      });
+    };
+    backend.removeGoal = function (childId, goalId) {
+      return withGoals(childId, function (cur) {
+        return cur.filter(function (g) { return g.id !== goalId; });
+      });
+    };
+
     return backend;
   }
 
@@ -588,6 +629,37 @@
     };
     backend.saveProgress = function (childId, games) {
       state.children.forEach(function (c) { if (c.id === childId) c.games = games || {}; });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.addGoal = function (childId, goal) {
+      var c = null;
+      state.children.forEach(function (x) { if (x.id === childId) c = x; });
+      if (!c) return Promise.reject(new Error('Profil anak tidak ditemukan.'));
+      c.goals = Array.isArray(c.goals) ? c.goals : [];
+      if (c.goals.length >= 12) return Promise.reject(new Error('Maksimal 12 hadiah per anak. Hapus yang lain dulu.'));
+      c.goals.push({
+        id: goal.id || ('g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)),
+        title: String(goal.title).slice(0, 60), icon: String(goal.icon || '🎁').slice(0, 8),
+        target: Math.max(1, Math.round(Number(goal.target) || 0)),
+        createdAt: Date.now(), claimed: false, claimedAt: 0
+      });
+      persist(); emit();
+      return Promise.resolve(c.goals);
+    };
+    backend.claimGoal = function (childId, goalId) {
+      state.children.forEach(function (x) {
+        if (x.id !== childId) return;
+        (x.goals || []).forEach(function (g) { if (g.id === goalId) { g.claimed = true; g.claimedAt = Date.now(); } });
+      });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.removeGoal = function (childId, goalId) {
+      state.children.forEach(function (x) {
+        if (x.id !== childId) return;
+        x.goals = (x.goals || []).filter(function (g) { return g.id !== goalId; });
+      });
       persist(); emit();
       return Promise.resolve();
     };

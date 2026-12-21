@@ -778,3 +778,56 @@ body.game-on { overflow: hidden; }
 .modal-card .chips .chip { flex: 0 0 auto; }
 /* tip game tidak menutupi isi canvas: dibuat pil kecil di bawah HUD */
 .game-tip { max-width: calc(100% - 28px); text-align: center; }
+
+/* ================= HADIAH / GOALS (orang tua & anak) ================= */
+.tpl-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; max-height: 148px; overflow-y: auto; padding: 2px; -webkit-overflow-scrolling: touch; }
+.tpl-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; border: 1.5px solid #DCEBE2; background: #F6FBF8; cursor: pointer; font: inherit; }
+.tpl-item span { font-size: 24px; line-height: 1; }
+.tpl-item small { font-size: 9.5px; color: #5C7770; text-align: center; line-height: 1.15; }
+.tpl-item.active { border-color: #2E9E6B; background: #E4F7EC; box-shadow: 0 0 0 2px rgba(46,158,107,.18); }
+.goal-err { color: #C8413A; font-size: 12px; min-height: 16px; margin: 4px 0 0; }
+
+.goal-card { display: flex; gap: 12px; align-items: flex-start; }
+.goal-emoji { font-size: 34px; width: 56px; height: 56px; display: grid; place-items: center; background: #FFF3D0; border-radius: 16px; flex: none; }
+.goal-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.goal-main b { font-size: 15px; color: #17332A; overflow-wrap: anywhere; }
+.goal-main > small { font-size: 12px; color: #6C837C; }
+.goal-note { font-weight: 700; color: #2E5A3E !important; }
+.goal-badge { font-size: 26px; flex: none; }
+.goal-card.goal-ready { border-color: #F2C14E; background: linear-gradient(180deg, #FFF9E8, #FFFDF7); box-shadow: 0 6px 16px rgba(242,193,78,.18); }
+.goal-card.goal-done { opacity: .72; }
+.goal-btns { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.btn.danger, .btn.btn-ghost.danger { color: #C8413A; }
+.sec-title small { font-weight: 600; font-size: 12px; color: #6C837C; }
+
+/* ================= RIWAYAT: KALENDER BULANAN ================= */
+.cal-card { padding: 12px 10px; }
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.cal-nav b { font-size: 16px; color: #17332A; }
+.cal-arrow { width: 40px; height: 40px; border-radius: 12px; border: 1.5px solid #DCEBE2; background: #fff; font-size: 20px; font-weight: 800; color: #17332A; cursor: pointer; line-height: 1; }
+.cal-arrow:disabled { opacity: .35; cursor: default; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-head span { text-align: center; font-size: 11px; font-weight: 800; color: #6C837C; padding: 4px 0; }
+.cal-days { gap: 5px; }
+.cal-day { position: relative; aspect-ratio: 1 / 1; min-height: 42px; border-radius: 12px; border: 1.5px solid transparent; background: #F6FBF8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; padding: 2px; font: inherit; }
+.cal-day.has { background: #EAF7F0; border-color: #CBE6D6; }
+.cal-day.today { border-color: #2E9E6B; }
+.cal-day.future { opacity: .38; cursor: default; }
+.cal-num { font-size: 13.5px; font-weight: 800; color: #17332A; line-height: 1; pointer-events: none; }
+.cal-count { font-size: 9.5px; font-weight: 800; color: #fff; background: #2E9E6B; border-radius: 999px; padding: 0 4px; line-height: 13px; pointer-events: none; }
+.cal-dots { display: flex; gap: 2px; height: 5px; pointer-events: none; }
+.dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+.dot.ok { background: #2E9E6B; }
+.dot.wait { background: #E0A100; }
+.dot.no { background: #E4574C; }
+.cal-legend { display: flex; gap: 12px; justify-content: center; margin-top: 10px; font-size: 11px; color: #6C837C; flex-wrap: wrap; }
+.cal-legend span { display: flex; align-items: center; gap: 4px; }
+.cal-month-sum { display: flex; gap: 8px; justify-content: space-between; margin-top: 12px; background: #fff; border: 1.5px solid #DCEBE2; border-radius: 14px; padding: 10px 12px; font-size: 12px; font-weight: 700; color: #17332A; flex-wrap: wrap; }
+.cal-day-head { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; flex-wrap: wrap; }
+.cal-day-head b { font-size: 15.5px; color: #17332A; }
+.cal-day-sum { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.pill-muted { background: #EEF3F1; color: #5C7770; }
+.cal-empty { text-align: center; }
+.cal-empty b { display: block; font-size: 14px; color: #17332A; }
+.cal-empty small { font-size: 12px; color: #6C837C; }
+.small-empty { padding: 14px 10px; }
