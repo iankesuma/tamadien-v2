@@ -55,6 +55,17 @@ service cloud.firestore {
       match /tasks/{tid} {
         allow read: if isParent(fid) || isChildOf(fid);
         allow write: if isParent(fid);
+        /* anak boleh membuat kegiatan sendiri: poin WAJIB 10, ditandai custom + by 'child' */
+        allow create: if isChildOf(fid)
+          && request.resource.data.custom == true
+          && request.resource.data.by == 'child'
+          && request.resource.data.byChild == request.auth.uid
+          && request.resource.data.points == 10
+          && request.resource.data.category in ['ibadah', 'sekolah', 'rumah']
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 3
+          && request.resource.data.title.size() <= 60
+          && request.resource.data.keys().hasOnly(['title', 'category', 'points', 'custom', 'by', 'byChild', 'createdAt']);
       }
 
       match /reports/{rid} {

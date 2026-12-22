@@ -22,7 +22,9 @@
     { id: 'unggas', name: 'Unggas', icon: '🐦' },
     { id: 'ikan', name: 'Ikan & Laut', icon: '🐟' },
     { id: 'reptil', name: 'Reptil & Amfibi', icon: '🦎' },
-    { id: 'serangga', name: 'Serangga', icon: '🦋' }
+    { id: 'serangga', name: 'Serangga', icon: '🦋' },
+    { id: 'hero', name: 'Pahlawan', icon: '🦸' },
+    { id: 'tokoh', name: 'Putri & Peri', icon: '👑' }
   ];
 
   function A(id, name, group, kind, arch, c) {
@@ -101,7 +103,61 @@
     A('capung', 'Capung', 'serangga', 'bug', 'metamorfosis', ['#4FC3C7', '#B9F1F3', '#22797C', '#E9FBFC', '#F6B0C1', '#22797C', 'antenna', 'none', 'none', ['dragonfly']]),
     A('kumbang', 'Kumbang', 'serangga', 'bug', 'metamorfosis', ['#3E5C9A', '#93B2E8', '#1F315F', '#DCE7FB', '#A9B7D9', '#1F315F', 'antenna', 'none', 'none', ['beetle']]),
     A('belalang', 'Belalang', 'serangga', 'bug', 'metamorfosis', ['#7CB342', '#C9E8A0', '#456F20', '#EFFAE0', '#E7B0A3', '#456F20', 'antenna', 'none', 'none', ['hopper']]),
-    A('jangkrik', 'Jangkrik', 'serangga', 'bug', 'metamorfosis', ['#8A6A3C', '#D6B98A', '#4E3A1E', '#EFE0C6', '#E7B0A3', '#4E3A1E', 'longantenna', 'none', 'none', ['hopper']])
+    A('jangkrik', 'Jangkrik', 'serangga', 'bug', 'metamorfosis', ['#8A6A3C', '#D6B98A', '#4E3A1E', '#EFE0C6', '#E7B0A3', '#4E3A1E', 'longantenna', 'none', 'none', ['hopper']]),
+
+    /* ---------- PAHLAWAN (25) — hero yang disukai anak laki-laki ---------- */
+    A('kucing_super', 'Kucing Superhero', 'hero', 'land', 'mamalia', ['#F2B05E', '#FFE9C9', '#B97A2E', '#FFF6E8', '#F6A6A6', '#E4574C', 'cat', 'curl', 'none', ['cape', 'mask']]),
+    A('anjing_ksatria', 'Anjing Ksatria', 'hero', 'land', 'mamalia', ['#9AA7B5', '#E3EAF0', '#5F6B78', '#F4F8FB', '#E7A3A3', '#3B6FD4', 'floppy', 'puff', 'none', ['cape']]),
+    A('kelinci_ninja', 'Kelinci Ninja', 'hero', 'land', 'mamalia', ['#3E4A59', '#8FA0B3', '#1F2733', '#CBD6E2', '#F2A7B0', '#2E3238', 'rabbit', 'puff', 'none', ['mask']]),
+    A('beruang_kapten', 'Beruang Kapten', 'hero', 'land', 'mamalia', ['#B98762', '#EBCDB0', '#7A5436', '#F5E3D1', '#E79191', '#2E5DA8', 'round', 'puff', 'none', ['cape']]),
+    A('singa_panglima', 'Singa Panglima', 'hero', 'land', 'mamalia', ['#E8A94E', '#FFE3B0', '#A86E1F', '#FFF3DC', '#F2A7A0', '#C8413A', 'round', 'long', 'none', ['mane', 'cape']]),
+    A('harimau_petarung', 'Harimau Petarung', 'hero', 'land', 'mamalia', ['#F08C3A', '#FFD3A8', '#A8571C', '#FFF1DF', '#F6A6A6', '#2E3238', 'cat', 'long', 'stripes', ['mask']]),
+    A('serigala_ninja', 'Serigala Ninja', 'hero', 'land', 'mamalia', ['#8E9AA6', '#D3DAE1', '#535E69', '#EDF1F4', '#E7A3A3', '#2E3238', 'cat', 'fluff', 'none', ['mask']]),
+    A('rubah_detektif', 'Rubah Detektif', 'hero', 'land', 'mamalia', ['#E8743B', '#FFD4B8', '#9B3F17', '#FFF3E8', '#F6A6A6', '#5E2A10', 'catBig', 'fluff', 'none', ['mask']]),
+    A('tikus_robot', 'Tikus Robot', 'hero', 'land', 'mamalia', ['#B9C4D0', '#EAF0F6', '#6C7885', '#F2F6FA', '#F2A7B0', '#3B82C4', 'round', 'thin', 'none', ['robot']]),
+    A('gajah_panglima', 'Gajah Panglima', 'hero', 'land', 'mamalia', ['#9AA7B5', '#D6DDE6', '#5F6B78', '#E8EDF3', '#E7A3A3', '#C8413A', 'floppy', 'thin', 'none', ['trunk', 'tusks', 'cape']]),
+    A('kuda_ksatria', 'Kuda Ksatria', 'hero', 'land', 'mamalia', ['#B07B4F', '#E3BC93', '#6E4628', '#F5E4CF', '#E7A3A3', '#E4574C', 'nubs', 'long', 'none', ['mane', 'cape']]),
+    A('elang_super', 'Elang Superhero', 'hero', 'bird', 'ovipar', ['#8A6A45', '#D9B88C', '#5A4126', '#EBD7BC', '#E7A3A3', '#E4574C', 'none', 'feather', 'none', ['crest', 'cape', 'mask']]),
+    A('kakatua_bajak', 'Kakatua Bajak Laut', 'hero', 'bird', 'ovipar', ['#3FC06B', '#A9EBC0', '#1F7A44', '#E4FBEC', '#F6A6A6', '#F2B93B', 'none', 'feather', 'none', ['eyepatch', 'crest']]),
+    A('boh_detektif', 'Burung Hantu Detektif', 'hero', 'bird', 'ovipar', ['#B58B5B', '#EBD3B0', '#77552F', '#F6E7D2', '#E7A3A3', '#3B82C4', 'tufts', 'none', 'none', ['bigeyes', 'cape']]),
+    A('penguin_agen', 'Penguin Agen', 'hero', 'bird', 'ovipar', ['#2B3440', '#4E5D6E', '#161C24', '#FAFAFA', '#F2B1B1', '#E4574C', 'none', 'none', 'none', ['mask', 'cape']]),
+    A('hiu_penjaga', 'Hiu Penjaga', 'hero', 'fish', 'ovipar', ['#7E97AB', '#CDDCE8', '#4A5F71', '#EAF2F8', '#E7A3A3', '#E4574C', 'none', 'shark', 'none', ['sharkfin']]),
+    A('lumba_pahlawan', 'Lumba-lumba Pahlawan', 'hero', 'fish', 'mamalia', ['#7FB2D9', '#D3ECFF', '#3F75A3', '#EFF8FF', '#F2A7A0', '#E4574C', 'none', 'dolphin', 'none']),
+    A('paus_raksasa', 'Paus Raksasa', 'hero', 'fish', 'mamalia', ['#4F7FA8', '#A9CEEA', '#2C567A', '#E6F3FC', '#E7A3A3', '#2C567A', 'none', 'whale', 'none', ['blowhole']]),
+    A('kura_ninja', 'Kura-kura Ninja', 'hero', 'land', 'ovipar', ['#5E8C4A', '#C9E3AE', '#33552A', '#F0F8E4', '#E7B0A3', '#2E3238', 'none', 'stub', 'none', ['shell', 'mask']]),
+    A('buaya_panglima', 'Buaya Panglima', 'hero', 'land', 'ovipar', ['#5E8C4A', '#B4D49E', '#33552A', '#EDF7E4', '#D9A38F', '#C8413A', 'none', 'long', 'scales', ['snout', 'cape']]),
+    A('katak_petarung', 'Katak Petarung', 'hero', 'frog', 'ovipar', ['#63B85B', '#C4EBB7', '#35752F', '#EFFAEA', '#F6A6A6', '#2E3238', 'none', 'none', 'spots', ['mask']]),
+    A('ular_panglima', 'Ular Panglima', 'hero', 'snake', 'ovipar', ['#8DC45F', '#D2EDB4', '#4F7A2A', '#F2FAE6', '#E7B0A3', '#C8413A', 'none', 'none', 'stripes']),
+    A('kumbang_robot', 'Kumbang Robot', 'hero', 'bug', 'metamorfosis', ['#3E5C9A', '#93B2E8', '#1F315F', '#DCE7FB', '#A9B7D9', '#F2B93B', 'antenna', 'none', 'none', ['beetle']]),
+    A('lebah_pasukan', 'Lebah Pasukan', 'hero', 'bug', 'metamorfosis', ['#F5C63C', '#FFE899', '#A37811', '#FFF6D4', '#F6A6A6', '#2E3238', 'none', 'none', 'beestripes', ['beewings']]),
+    A('jerapah_penjaga', 'Jerapah Penjaga', 'hero', 'land', 'mamalia', ['#F2C14E', '#FFE39A', '#B07C1F', '#FFF4D8', '#F2A7A0', '#3B6FD4', 'nubs', 'long', 'patches', ['ossicones', 'cape']]),
+
+    /* ---------- PUTRI & PERI (25) — tokoh yang disukai anak perempuan ---------- */
+    A('kelinci_putri', 'Kelinci Putri', 'tokoh', 'land', 'mamalia', ['#F9C6D8', '#FFF0F6', '#D98CA8', '#FFFFFF', '#F78FB3', '#F2B93B', 'rabbit', 'puff', 'none', ['tiara', 'gem']]),
+    A('kucing_peri', 'Kucing Peri', 'tokoh', 'land', 'mamalia', ['#C9A7E8', '#EBDDFB', '#8E66B8', '#F8F1FF', '#F79BC0', '#F2B93B', 'cat', 'curl', 'none', ['bow', 'gem']]),
+    A('kucing_balerina', 'Kucing Balerina', 'tokoh', 'land', 'mamalia', ['#FFFFFF', '#FFF6FA', '#D9C7D3', '#FFF8FC', '#F78FB3', '#F58AB4', 'catSmall', 'curl', 'none', ['bow']]),
+    A('kuda_unicorn', 'Kuda Unicorn', 'tokoh', 'land', 'mamalia', ['#FFFFFF', '#F3ECFF', '#B9A7D9', '#FFF8FF', '#F79BC0', '#F58AB4', 'nubs', 'long', 'none', ['mane', 'unicorn', 'gem']]),
+    A('rusa_putri', 'Rusa Putri', 'tokoh', 'land', 'mamalia', ['#D9A066', '#FFF1DE', '#8A5E33', '#FFF7EC', '#F2A7A0', '#F2B93B', 'catSmall', 'long', 'spots', ['antler', 'flower']]),
+    A('beruang_putri', 'Beruang Putri', 'tokoh', 'land', 'mamalia', ['#E8A7C0', '#FFDCEA', '#B36A85', '#FFF0F6', '#F78FB3', '#F2B93B', 'round', 'puff', 'none', ['tiara']]),
+    A('panda_penari', 'Panda Penari', 'tokoh', 'land', 'mamalia', ['#FFFFFF', '#F4F4F0', '#2E3238', '#FFFFFF', '#F3B1B1', '#F58AB4', 'round', 'puff', 'none', ['eyepatch', 'bow']]),
+    A('rubah_bintang', 'Rubah Bintang', 'tokoh', 'land', 'mamalia', ['#F0A9C8', '#FFDCEB', '#B65F85', '#FFF4FA', '#F79BC0', '#8E66B8', 'catBig', 'fluff', 'none', ['gem', 'flower']]),
+    A('tupai_peri', 'Tupai Peri', 'tokoh', 'land', 'mamalia', ['#D9A7E8', '#F4E1FB', '#8E5FB5', '#FBF2FF', '#F79BC0', '#F2B93B', 'catSmall', 'fluffBig', 'none', ['bow']]),
+    A('domba_putri', 'Domba Putri', 'tokoh', 'land', 'mamalia', ['#F5F0E6', '#FFFFFF', '#C9BFAE', '#FFFFFF', '#F3B1B1', '#F58AB4', 'floppy', 'puff', 'none', ['wool', 'tiara']]),
+    A('monyet_pelangi', 'Monyet Pelangi', 'tokoh', 'land', 'mamalia', ['#E8B98A', '#FFE4CC', '#A9703E', '#FFF3E6', '#F79BC0', '#7BC9E8', 'round', 'curl', 'none', ['bow']]),
+    A('lumba_duyung', 'Lumba-lumba Duyung', 'tokoh', 'fish', 'mamalia', ['#8FD3E8', '#D8F4FD', '#3F8FB0', '#EFFBFF', '#F79BC0', '#F2B93B', 'none', 'dolphin', 'none']),
+    A('gurita_peri', 'Gurita Peri', 'tokoh', 'fish', 'ovipar', ['#D98AC2', '#FFD0EC', '#9A3C80', '#FDE8F6', '#F79BC0', '#F2B93B', 'none', 'tentacle', 'none']),
+    A('kepiting_putri', 'Kepiting Putri', 'tokoh', 'crab', 'ovipar', ['#F27C95', '#FFC2CF', '#A83C55', '#FFE6EB', '#FFA3B3', '#F2B93B', 'none', 'none', 'none', ['claws']]),
+    A('kura_putri', 'Kura-kura Putri', 'tokoh', 'land', 'ovipar', ['#8FBF7A', '#D3EDBF', '#4E7A3A', '#F4FBEA', '#F7A9B8', '#F58AB4', 'none', 'stub', 'none', ['shell', 'flower']]),
+    A('penyu_putri', 'Penyu Putri', 'tokoh', 'fish', 'ovipar', ['#5FBFA8', '#C2F0E3', '#2C7A68', '#ECFCF8', '#F7A9B8', '#F58AB4', 'none', 'fin', 'none', ['shell']]),
+    A('angsa_balerina', 'Angsa Balerina', 'tokoh', 'bird', 'ovipar', ['#FBFAF5', '#FFFFFF', '#CFC9BC', '#FFFFFF', '#F7A9B8', '#F08A9E', 'none', 'feather', 'none', ['bow', 'gem']]),
+    A('kenari_penyanyi', 'Kenari Penyanyi', 'tokoh', 'bird', 'ovipar', ['#F7D46A', '#FFF0A8', '#C09A2A', '#FFFADF', '#F7A9B8', '#F58AB4', 'none', 'feather', 'none', ['bow']]),
+    A('merak_putri', 'Merak Putri', 'tokoh', 'bird', 'ovipar', ['#3FA9E0', '#9FDCF8', '#1B5F91', '#E0F4FF', '#F7A9B8', '#F2B93B', 'none', 'peacock', 'none', ['crest', 'tiara']]),
+    A('kakatua_putri', 'Kakatua Putri', 'tokoh', 'bird', 'ovipar', ['#F78FB3', '#FFD3E2', '#B34E75', '#FFF0F6', '#F79BC0', '#F2B93B', 'none', 'feather', 'none', ['tiara']]),
+    A('kupu_peri', 'Kupu-kupu Peri', 'tokoh', 'bug', 'metamorfosis', ['#F58AB4', '#FFD6E8', '#B34E75', '#FFF0F8', '#F7A9B8', '#8E66B8', 'none', 'none', 'none', ['butterfly']]),
+    A('lebah_peri', 'Lebah Peri', 'tokoh', 'bug', 'metamorfosis', ['#F7D46A', '#FFEFA8', '#B38A16', '#FFF8DC', '#F79BC0', '#F58AB4', 'none', 'none', 'beestripes', ['beewings']]),
+    A('capung_peri', 'Capung Peri', 'tokoh', 'bug', 'metamorfosis', ['#7BC9E8', '#D3F1FB', '#3B8FB0', '#EFFBFF', '#F79BC0', '#8E66B8', 'antenna', 'none', 'none', ['dragonfly']]),
+    A('kepik_bintang', 'Kepik Bintang', 'tokoh', 'bug', 'metamorfosis', ['#E4574C', '#FFB3AC', '#8E241D', '#FFE0DC', '#F6B0AC', '#F2B93B', 'antenna', 'none', 'dots', ['beetle']]),
+    A('jerapah_bunga', 'Jerapah Bunga', 'tokoh', 'land', 'mamalia', ['#F7C95C', '#FFE6A8', '#B07C1F', '#FFF6DC', '#F79BC0', '#F58AB4', 'nubs', 'long', 'patches', ['ossicones', 'flower']])
   ];
 
   var BY_ID = {};
@@ -312,6 +368,11 @@
   function extrasBack(a, bx, by, brx, bry, hx, hy, hr, stage) {
     var s = '';
     var e = a.extras;
+    if (e.indexOf('cape') >= 0) {
+      /* jubah pahlawan di belakang badan (mulai remaja/dewasa agar gagah) */
+      s += '<path d="M' + (bx - brx * 0.72) + ' ' + (by - bry * 0.55) + ' Q' + (bx - brx * 1.35) + ' ' + (by + bry * 0.35) + ' ' + (bx - brx * 1.0) + ' ' + (by + bry * 0.98) + ' L' + (bx + brx * 1.0) + ' ' + (by + bry * 0.98) + ' Q' + (bx + brx * 1.35) + ' ' + (by + bry * 0.35) + ' ' + (bx + brx * 0.72) + ' ' + (by - bry * 0.55) + ' Z" fill="' + a.accent + '" stroke="' + a.dark + '" stroke-width="2.2" opacity=".95"/>';
+      s += '<path d="M' + (bx - brx * 0.7) + ' ' + (by + bry * 0.2) + ' Q' + bx + ' ' + (by + bry * 0.5) + ' ' + (bx + brx * 0.7) + ' ' + (by + bry * 0.2) + '" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none"/>';
+    }
     if (e.indexOf('batwings') >= 0) {
       s += '<path d="M' + (bx - 24) + ' ' + (by - 10) + ' q-34 4 -40 26 q12 -4 16 2 q4 -8 12 -4 z" fill="' + a.dark + '" stroke="' + a.main + '" stroke-width="2"/>';
       s += '<path d="M' + (bx + 24) + ' ' + (by - 10) + ' q34 4 40 26 q-12 -4 -16 2 q-4 -8 -12 -4 z" fill="' + a.dark + '" stroke="' + a.main + '" stroke-width="2"/>';
@@ -371,6 +432,44 @@
     }
     if (e.indexOf('pouch') >= 0) {
       s += '<path d="M' + (hx + hr * 0.7) + ' ' + (hy + 2) + ' q16 4 10 16 q-8 8 -14 0 z" fill="' + a.accent + '" stroke="' + a.dark + '" stroke-width="1.6"/>';
+    }
+    /* ---------- kostum pahlawan ---------- */
+    if (e.indexOf('mask') >= 0) {
+      s += '<path d="M' + (hx - hr * 0.82) + ' ' + (hy - hr * 0.22) + ' q' + (hr * 0.82) + ' -' + (hr * 0.3) + ' ' + (hr * 1.64) + ' 0 q' + (hr * 0.12) + ' ' + (hr * 0.52) + ' -' + (hr * 0.52) + ' ' + (hr * 0.44) + ' q-' + (hr * 0.3) + ' -' + (hr * 0.12) + ' -' + (hr * 0.6) + ' 0 q-' + (hr * 0.64) + ' 0.08 -' + (hr * 0.52) + ' -' + (hr * 0.44) + ' z" fill="' + a.accent + '" opacity=".9" stroke="' + a.dark + '" stroke-width="1.6"/>';
+    }
+    if (e.indexOf('robot') >= 0) {
+      s += '<line x1="' + hx + '" y1="' + (hy - hr) + '" x2="' + hx + '" y2="' + (hy - hr - 13) + '" stroke="' + a.dark + '" stroke-width="3.2"/>';
+      s += '<circle cx="' + hx + '" cy="' + (hy - hr - 16) + '" r="4.4" fill="#E4574C" stroke="' + a.dark + '" stroke-width="1.6"/>';
+      s += '<rect x="' + (bx - 13) + '" y="' + (by - 9) + '" width="26" height="19" rx="5" fill="#D6F0FF" stroke="' + a.dark + '" stroke-width="1.8"/>';
+      s += '<circle cx="' + (bx - 6) + '" cy="' + (by + 1) + '" r="2.8" fill="#E4574C"/><circle cx="' + (bx + 6) + '" cy="' + (by + 1) + '" r="2.8" fill="#2E9E6B"/>';
+    }
+    if (e.indexOf('gem') >= 0) {
+      s += '<path d="M' + bx + ' ' + (by - 16) + ' l9 11 l-9 15 l-9 -15 z" fill="#7FD8FF" stroke="#3B82C4" stroke-width="1.8" stroke-linejoin="round"/>';
+      s += '<path d="M' + (bx - 4) + ' ' + (by - 9) + ' l4 -4" stroke="#FFFFFF" stroke-width="2" opacity=".85"/>';
+    }
+    /* ---------- kostum putri & peri ---------- */
+    if (e.indexOf('tiara') >= 0) {
+      s += '<path d="M' + (hx - 15) + ' ' + (hy - hr + 1) + ' l3 -12 l6 6 l6 -12 l6 12 l6 -6 l3 12 z" fill="#F7D154" stroke="#D99A17" stroke-width="1.8" stroke-linejoin="round"/>';
+      s += '<circle cx="' + hx + '" cy="' + (hy - hr - 5) + '" r="3" fill="#F58AB4"/><circle cx="' + (hx - 10) + '" cy="' + (hy - hr) + '" r="2" fill="#7FD8FF"/><circle cx="' + (hx + 10) + '" cy="' + (hy - hr) + '" r="2" fill="#7FD8FF"/>';
+    }
+    if (e.indexOf('unicorn') >= 0) {
+      s += '<path d="M' + hx + ' ' + (hy - hr * 0.85) + ' l6 -24 l6 24 z" fill="#F7D154" stroke="#D99A17" stroke-width="1.8" stroke-linejoin="round"/>';
+      s += '<path d="M' + (hx + 1) + ' ' + (hy - hr * 0.82) + ' l4 -8 M' + (hx + 5) + ' ' + (hy - hr * 0.92) + ' l-3 -9" stroke="#FFF1B8" stroke-width="1.8" fill="none"/>';
+    }
+    if (e.indexOf('bow') >= 0) {
+      s += '<g transform="translate(' + (hx + hr * 0.62) + ',' + (hy - hr * 0.92) + ') rotate(20)">' +
+        '<path d="M0 0 q-12 -9 -16 0 q4 9 16 0 z" fill="#F58AB4" stroke="#C7527F" stroke-width="1.6"/>' +
+        '<path d="M0 0 q12 -9 16 0 q-4 9 -16 0 z" fill="#F58AB4" stroke="#C7527F" stroke-width="1.6"/>' +
+        '<circle r="3.6" fill="#E26B9B" stroke="#C7527F" stroke-width="1.2"/></g>';
+    }
+    if (e.indexOf('flower') >= 0) {
+      var fx = hx - hr * 0.68, fy = hy - hr * 0.95;
+      s += '<g transform="translate(' + fx + ',' + fy + ')">';
+      for (var p = 0; p < 5; p++) {
+        var pa = p * 72 * Math.PI / 180;
+        s += '<circle cx="' + (Math.cos(pa) * 5.2) + '" cy="' + (Math.sin(pa) * 5.2) + '" r="4.2" fill="#FFFFFF" stroke="#F58AB4" stroke-width="1.4"/>';
+      }
+      s += '<circle r="3.4" fill="#F7D154" stroke="#D99A17" stroke-width="1.2"/></g>';
     }
     return s;
   }
@@ -497,7 +596,7 @@
     s += extrasFront(a, hx, hy, hr, bx, by, brx, bry, stage);
     s += landFace(a, hx, hy, hr, stage);
     if (adult) {
-      s += crown(hx, hy - hr - 2);
+      if (a.extras.indexOf('tiara') < 0 && a.extras.indexOf('unicorn') < 0) s += crown(hx, hy - hr - 2);
       s += '<path d="M' + (hx - 22) + ' ' + (hy + 26) + ' q22 10 44 0 l5 10 q-27 11 -54 0 z" fill="#F6C445"/>';
       s += '<circle cx="' + hx + '" cy="' + (hy + 34) + '" r="5" fill="#E4574C"/>';
     } else if (!baby) {
@@ -524,6 +623,7 @@
     if (adult) s += sparkles();
     s += '<g class="pet-bob">';
     if (a.tail !== 'none') s += tail(a, bx, by, stage);
+    s += extrasBack(a, bx, by, brx, bry, hx, hy, hr, stage);
     /* kaki */
     if (a.id === 'penguin') {
       s += '<ellipse cx="' + (bx - 14) + '" cy="' + (by + bry - 2) + '" rx="12" ry="6" fill="' + a.accent + '"/>';
@@ -549,7 +649,7 @@
     s += extrasFront(a, hx, hy, hr, bx, by, brx, bry, stage);
     s += landFace(a, hx, hy, hr, stage);
     if (adult) {
-      s += crown(hx, hy - hr - 2);
+      if (a.extras.indexOf('tiara') < 0 && a.extras.indexOf('unicorn') < 0) s += crown(hx, hy - hr - 2);
       s += '<path d="M' + (hx - 16) + ' ' + (hy + 28) + ' q16 8 32 0 l4 9 q-20 9 -40 0 z" fill="#F6C445"/>';
     }
     s += '</g></svg>';

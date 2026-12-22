@@ -325,6 +325,17 @@
       return db.doc('families/' + fid + '/tasks/' + taskId).delete().catch(function (e) { throw new Error(errMsg(e)); });
     };
 
+    /* kegiatan buatan anak sendiri: poin SELALU +10 (aturan Firestore membatasi points == 10 untuk anak) */
+    backend.addChildTask = function (childId, t) {
+      var fid = curSession.familyId;
+      var cat = (t.category === 'ibadah' || t.category === 'sekolah') ? t.category : 'rumah';
+      return db.collection('families/' + fid + '/tasks').add({
+        title: String(t.title || '').trim().slice(0, 60), category: cat, points: 10,
+        custom: true, by: 'child', byChild: childId || curSession.uid,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
     /* lapor banyak kegiatan sekaligus → satu batchId, satu batch write (1 notifikasi ke orang tua) */
     backend.reportTasks = function (childId, tasks) {
       if (!tasks || !tasks.length) return Promise.resolve('');
@@ -579,6 +590,16 @@
     };
     backend.removeTask = function (taskId) {
       state.tasks = state.tasks.filter(function (t) { return t.id !== taskId; });
+      persist(); emit();
+      return Promise.resolve();
+    };
+    backend.addChildTask = function (childId, t) {
+      var cat = (t.category === 'ibadah' || t.category === 'sekolah') ? t.category : 'rumah';
+      state.tasks.push({
+        id: 't' + Date.now().toString(36) + Math.floor(Math.random() * 1000),
+        title: String(t.title || '').trim().slice(0, 60), category: cat, points: 10,
+        custom: true, by: 'child', byChild: childId, createdAt: Date.now()
+      });
       persist(); emit();
       return Promise.resolve();
     };

@@ -1,9 +1,10 @@
-/* Tamadien — Arena Game (inti): framework layar penuh, menu 10 game, 100 stage/game,
+/* Tamadien — Arena Game (inti): framework layar penuh, menu 15 game, 100 stage/game,
    koin (mata uang Toko), kebun Tanam (tanpa stage, tumbuh menurut waktu tanam).
    Game inti di file ini: Terbang (flappy) & Lempar (katapel).
    File lain mendaftar lewat window.TD_GAMES_REGISTER(def, impl):
      - games-arcade.js : Lari, Tembak
-     - games-more.js   : Puzzle, Ingat, Susun, Kuis, Pancing */
+     - games-more.js   : Puzzle, Ingat, Susun, Kuis, Pancing
+     - games-extra.js  : Tangkap, Tikus, Warna, Pantul, Labirin */
 (function () {
   'use strict';
 
