@@ -16,6 +16,9 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'child'
         && exists(/databases/$(database)/documents/families/$(fid)/children/$(request.auth.uid));
     }
+    function taskOf(fid, tid) {
+      return get(/databases/$(database)/documents/families/$(fid)/tasks/$(tid)).data;
+    }
 
     // Indeks akun anak: { role:'child', familyId, childId }
     match /users/{uid} {
@@ -23,21 +26,29 @@ service cloud.firestore {
         request.auth.uid == uid ||
         (resource != null && isParent(resource.data.familyId))
       );
-      /* orang tua hanya boleh membuat indeks untuk dirinya sendiri (isParent = uid == familyId),
-         dan bentuk dokumennya dibatasi */
+      /* orang tua hanya boleh membuat indeks untuk anaknya sendiri (isParent = uid == familyId),
+         bentuk dokumen dibatasi, DAN profil families/{familyId}/children/{uid} harus SUDAH ada
+         (mencegah siapa pun membuat indeks untuk uid orang lain) */
       allow create: if signedIn() && isParent(request.resource.data.familyId)
         && request.resource.data.role == 'child'
         && request.resource.data.childId == uid
+        && exists(/databases/$(database)/documents/families/$(request.resource.data.familyId)/children/$(uid))
         && request.resource.data.keys().hasOnly(['role', 'familyId', 'childId', 'createdAt']);
       /* orang tua boleh menghapus indeks anak yang dihapus dari keluarganya */
       allow update, delete: if signedIn() && resource != null && isParent(resource.data.familyId);
     }
 
     match /families/{fid} {
-      allow read, write: if signedIn() && request.auth.uid == fid;
+      /* akun anak (anak.*@tamadien.id) TIDAK boleh membuat keluarga sendiri */
+      allow read: if signedIn() && request.auth.uid == fid;
+      allow create: if signedIn() && request.auth.uid == fid
+        && !request.auth.token.email.matches('anak\\..*@tamadien\\.id');
+      allow update, delete: if signedIn() && request.auth.uid == fid;
 
       match /children/{cid} {
-        allow read: if isParent(fid) || isChildOf(fid);
+        /* orang tua: semua anak di keluarganya. Anak: HANYA profilnya sendiri
+           (profil menyimpan `code` yang merupakan kredensial login anak) */
+        allow read: if isParent(fid) || (isChildOf(fid) && request.auth.uid == cid);
         allow create, delete: if isParent(fid);
         /* anak hanya boleh mengubah koin, kebun, dan progres game miliknya sendiri — dengan batas kewajaran */
         allow update: if isParent(fid)
@@ -65,14 +76,16 @@ service cloud.firestore {
           && request.resource.data.title is string
           && request.resource.data.title.size() >= 3
           && request.resource.data.title.size() <= 60
+          && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(['title', 'category', 'points', 'custom', 'by', 'byChild', 'createdAt']);
       }
 
       match /reports/{rid} {
-        allow read: if isParent(fid) || isChildOf(fid);
-        /* anak hanya melapor atas namanya sendiri; poin dibatasi <= 30 (poin tugas maksimal 30 di app).
-           CATATAN: jangan pakai get()/exists() per laporan di sini — Firestore membatasi 20 document access
-           call per batch, sehingga melapor 50 kegiatan sekaligus akan ditolak "Akses ditolak". */
+        /* anak hanya membaca laporannya sendiri */
+        allow read: if isParent(fid) || (isChildOf(fid) && resource.data.childId == request.auth.uid);
+        /* Anak hanya melapor atas namanya sendiri; poin & judul & kategori WAJIB sama dengan tugas di
+           families/{fid}/tasks (dicek 1x lewat taskOf). Jangan menambah get()/exists() lain per laporan:
+           Firestore membatasi 20 document access call per batch; klien menulis 2 laporan per batch. */
         allow create: if request.resource.data.status == 'pending'
           && request.resource.data.childId is string
           && request.resource.data.title is string
@@ -84,7 +97,11 @@ service cloud.firestore {
           && (isParent(fid)
               || (isChildOf(fid)
                   && request.resource.data.childId == request.auth.uid
-                  && request.resource.data.points <= 30));
+                  && request.resource.data.points <= 30
+                  && request.resource.data.taskId is string
+                  && taskOf(fid, request.resource.data.taskId).points == request.resource.data.points
+                  && taskOf(fid, request.resource.data.taskId).title == request.resource.data.title
+                  && taskOf(fid, request.resource.data.taskId).category == request.resource.data.category));
         allow update: if isParent(fid)
           && request.resource.data.status in ['approved', 'rejected']
           && resource.data.status == 'pending';

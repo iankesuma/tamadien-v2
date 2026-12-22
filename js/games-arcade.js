@@ -139,7 +139,7 @@
         mons: [], kills: 0, need: 8 + Math.floor(s / 2.5), lives: lives, lives0: lives,
         spawn: 0, spawnRate: Math.max(0.45, 1.4 - s * 0.007),
         speed: 0.05 + s * 0.0011, ammo: 6, ammoMax: 6, reload: 0, flash: 0, hitFx: [],
-        parts: [], shake: 0, horizon: rt.H * 0.34, cross: { x: 180, y: 300 }
+        parts: [], shake: 0, horizon: rt.H * 0.34, cross: { x: rt.W / 2, y: rt.H * 0.62 }
       };
       rt.hud.sub('Kalahkan ' + rt.st.need + ' monster · ' + lives + ' nyawa');
       rt.hud.tip('Ketuk monster untuk menembak');
@@ -180,10 +180,12 @@
         else {
           st.ammo--; st.flash = 0.5; sfx('send');
           var best = null, bestD = 9;
+          /* urut dari monster TERDEKAT (d terbesar, digambar paling atas) supaya yang dikenai ketukan tangan anak */
           var order = st.mons.slice().sort(function (a, b) { return b.d - a.d; });
           for (var j = 0; j < order.length; j++) {
             var mm = order[j], pp = pos(mm);
-            if (Math.hypot(inp.x - pp.x, inp.y - pp.y) < pp.s * 0.62 + 6 && mm.d < bestD) { best = mm; bestD = mm.d; break; }
+            if (mm.d >= bestD) continue;
+            if (Math.hypot(inp.x - pp.x, inp.y - pp.y) < pp.s * 0.62 + 6) { best = mm; bestD = mm.d; break; }
           }
           if (best) {
             var bp = pos(best);
@@ -198,8 +200,10 @@
           if (st.ammo <= 0) st.reload = 0.9;
         }
       }
-      st.cross.x += (inp.x - st.cross.x) * Math.min(1, dt * 18);
-      st.cross.y += (inp.y - st.cross.y) * Math.min(1, dt * 18);
+      if (inp.x || inp.y) {
+        st.cross.x += (inp.x - st.cross.x) * Math.min(1, dt * 18);
+        st.cross.y += (inp.y - st.cross.y) * Math.min(1, dt * 18);
+      }
       for (var h = st.hitFx.length - 1; h >= 0; h--) { st.hitFx[h].t -= dt; if (st.hitFx[h].t <= 0) st.hitFx.splice(h, 1); }
       updParts(rt, dt);
 

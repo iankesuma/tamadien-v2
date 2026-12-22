@@ -84,9 +84,14 @@ jobs:
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -d "$SDK/platforms/android-36" ]; then
-            yes | "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          NEED=""
+          if [ ! -d "$SDK/platforms/android-36" ]; then NEED="$NEED platforms;android-36"; fi
+          if [ ! -d "$SDK/build-tools/36.0.0" ]; then NEED="$NEED build-tools;36.0.0"; fi
+          if [ -n "$NEED" ]; then
+            yes | "$SDKMANAGER" $NEED > /dev/null
           fi
+          test -d "$SDK/platforms/android-36"
+          test -d "$SDK/build-tools/36.0.0"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
       - name: Decode release keystore
@@ -150,12 +155,14 @@ jobs:
               assert m, 'blok FIREBASE tidak ada di ' + apk
               blk = m.group(1)
               assert 'PASTE' not in blk, 'konfigurasi Firebase masih placeholder (Mode Demo) di ' + apk
-              assert 'apiKey' in blk and 'projectId' in blk, 'konfigurasi Firebase tidak tertanam di ' + apk
+              assert re.search(r'"apiKey"\s*:\s*"AIza[0-9A-Za-z_-]{35}"', blk), 'apiKey Firebase tidak valid/terpotong di ' + apk
+              assert re.search(r'"projectId"\s*:\s*"[^"]+"', blk), 'projectId Firebase tidak tertanam di ' + apk
               print(apk, os.path.getsize(apk), 'bytes, entries', len(names),
                     'sha256', hashlib.sha256(open(apk, 'rb').read()).hexdigest()[:16])
           print('APK verification OK')
           PY
-          AAPT=$(ls -d /usr/local/lib/android/sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
+          AAPT=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt2 2>/dev/null | tail -1)
+          if [ -z "$AAPT" ]; then echo "aapt2 tidak ditemukan di \$ANDROID_HOME"; exit 1; fi
           for apk in out/*.apk; do
             echo "--- badging $apk"
             BADGING=$("$AAPT" dump badging "$apk")
@@ -163,8 +170,9 @@ jobs:
             echo "$BADGING" | grep -q "targetSdkVersion:'36'" || { echo "targetSdkVersion harus 36 untuk Play Store"; exit 1; }
           done
           set +e
-          APKSIGNER=$(ls -d /usr/local/lib/android/sdk/build-tools/*/apksigner 2>/dev/null | tail -1)
+          APKSIGNER=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | tail -1)
           echo "apksigner: $APKSIGNER"
+          if [ -z "$APKSIGNER" ]; then echo "apksigner tidak ditemukan di \$ANDROID_HOME"; exit 1; fi
           if [ -n "$APKSIGNER" ]; then
             for apk in out/*.apk; do
               echo "--- signature $apk"
@@ -206,7 +214,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish release
-        if: ${{ github.ref == 'refs/heads/main' }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.ks.outputs.have == '1' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

@@ -31,8 +31,22 @@
   var pushToken = null;
   var tokenCb = null;
   var listening = false;
-  /* Aman dipanggil setiap login: listener hanya dipasang sekali, token terakhir langsung
-     diserahkan ke callback sesi terbaru (ganti akun/peran di HP yang sama tetap dapat token). */
+  var pushHandles = [];
+  var regTimer = null;
+  function removePushHandles() {
+    pushHandles.forEach(function (h) { try { if (h && h.remove) h.remove(); } catch (e) {} });
+    pushHandles = [];
+  }
+  function ensureChannel(PN) {
+    /* Android 8+: channel 'default' (dipakai FCM) harus ada agar notifikasi muncul sebagai heads-up + suara */
+    try {
+      if (PN.createChannel) {
+        PN.createChannel({ id: 'default', name: 'Tamadien', description: 'Notifikasi laporan & persetujuan', importance: 5, visibility: 1, vibration: true, sound: 'default' }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  /* Aman dipanggil setiap login: listener dipasang sekali (dihapus dulu bila mendaftar ulang),
+     ada timeout pendaftaran supaya kegagalan tidak mengunci percobaan berikutnya. */
   function initPush(onToken) {
     tokenCb = onToken || null;
     var PN = cap().PushNotifications;
@@ -43,33 +57,42 @@
     }
     if (pushReady) return Promise.resolve(false);
     pushReady = true;
+    removePushHandles();
     return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (settled) return; settled = true; if (regTimer) { clearTimeout(regTimer); regTimer = null; } resolve(!!v); }
       try {
-        PN.addListener('registration', function (t) {
+        Promise.resolve(PN.addListener('registration', function (t) {
           if (t && t.value) {
             pushToken = t.value;
             if (tokenCb) { try { tokenCb(pushToken); } catch (e) {} }
           }
-          resolve(true);
-        });
-        PN.addListener('registrationError', function (e) {
+          done(true);
+        })).then(function (h) { pushHandles.push(h); }, function () {});
+        Promise.resolve(PN.addListener('registrationError', function (e) {
           console.warn('Push registration error', e);
           pushReady = false; listening = false;
-          resolve(false);
-        });
-        PN.addListener('pushNotificationActionPerformed', function () {
+          removePushHandles();
+          done(false);
+        })).then(function (h) { pushHandles.push(h); }, function () {});
+        Promise.resolve(PN.addListener('pushNotificationActionPerformed', function () {
           window.dispatchEvent(new CustomEvent('td-push-open'));
-        });
+        })).then(function (h) { pushHandles.push(h); }, function () {});
         PN.requestPermissions().then(function (r) {
           if (r && r.receive === 'granted') {
+            ensureChannel(PN);
             listening = true;
             PN.register();
+            /* jangan biarkan pushReady terkunci bila registration tidak pernah datang */
+            regTimer = setTimeout(function () {
+              if (!pushToken) { pushReady = false; done(false); }
+            }, 12000);
           } else {
             pushReady = false;
-            resolve(false);
+            done(false);
           }
-        }).catch(function () { pushReady = false; resolve(false); });
-      } catch (e) { pushReady = false; resolve(false); }
+        }).catch(function () { pushReady = false; done(false); });
+      } catch (e) { pushReady = false; done(false); }
     });
   }
 

@@ -22,6 +22,7 @@
   var bulkSel = {};
   var bulkChild = 'all';
   var bulkBusy = false;
+  var bulkToken = null;      /* objek penanda jalannya antrean setujui/tolak; diganti saat logout */
   var childSel = {};
 
   function sfx(name) { if (window.TD_SFX) window.TD_SFX.play(name); }
@@ -58,6 +59,10 @@
     return null;
   }
   var CAT_ORDER = { ibadah: 0, sekolah: 1, rumah: 2 };
+  function ownTaskOfChild(t, cid) {
+    /* kegiatan buatan anak hanya untuk anak yang membuatnya (saudara tidak boleh melihat/melaporkan) */
+    return !(t.custom && t.by === 'child' && t.byChild && t.byChild !== cid);
+  }
   function sortTasks(list) {
     return list.slice().sort(function (a, b) {
       var ca = CAT_ORDER[a.category], cb = CAT_ORDER[b.category];
@@ -161,6 +166,7 @@
       var p = view.paMode === 'register' ? B.parentRegister(email, pass) : B.parentLogin(email, pass);
       p.then(function () {
         btn.disabled = false;
+        $('#pa-pass').value = '';   /* jangan simpan kata sandi di DOM setelah berhasil masuk */
       }).catch(function (ex) {
         btn.disabled = false;
         err.textContent = ex.message || String(ex);
@@ -205,7 +211,13 @@
       data = { family: null, children: [], tasks: [], reports: [], ready: false };
       seenPending = {}; seenDecision = {}; firstData = true;
       lastPoints = null; lastPhase = {}; chipPop = false; petJump = false; flashTask = null; bulkSel = {}; bulkChild = 'all'; childSel = {}; bulkBusy = false;
-      view.tab = null; view.cat = 'all';
+      bulkToken = null;      /* batalkan antrean setujui/tolak yang mungkin masih jalan */
+      view.tab = null; view.cat = 'all'; view.histMonth = null; view.histDay = null; view.goalChild = null;
+      // jangan tinggalkan kredensial di form yang hanya disembunyikan
+      ['pa-email', 'pa-pass', 'ca-code', 'pa-err', 'ca-err'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) { if (el.tagName === 'INPUT') el.value = ''; else el.textContent = ''; }
+      });
       stopPetRoam();
       if (window.TD_UI && window.TD_UI.clearModals) window.TD_UI.clearModals();
       if (window.TD_GAMES && document.querySelector('.game-root')) { try { window.TD_GAMES.close(); } catch (e) {} }
@@ -452,7 +464,9 @@
   }
 
   function htmlParentReports() {
-    var allPend = data.reports.filter(function (r) { return r.status === 'pending'; });
+    /* laporan pending milik anak yang sudah dihapus tidak ditampilkan (tidak bisa disetujui) */
+    var hasChild = function (r) { return data.children.some(function (c) { return c.id === r.childId; }); };
+    var allPend = data.reports.filter(function (r) { return r.status === 'pending' && hasChild(r); });
     var hist = data.reports.filter(function (r) { return r.status !== 'pending'; });
     // buang pilihan yang laporannya sudah tidak pending
     Object.keys(bulkSel).forEach(function (id) { var ok = false; allPend.forEach(function (r) { if (r.id === id) ok = true; }); if (!ok) delete bulkSel[id]; });
@@ -490,9 +504,9 @@
           '<span class="bulk-check' + (allSelected ? ' on' : '') + '">✓</span> Pilih semua' + (bulkChild === 'all' ? '' : ' (' + esc(pend.length ? pend[0].childName : '') + ')') +
         '</button>' +
         '<div class="bulk-actions">' +
-          '<button class="btn btn-ghost btn-sm" data-bulk-reject="1"' + (selIds.length ? '' : ' disabled') + '>✕ Tolak' + (selIds.length ? ' ' + selIds.length : '') + '</button>' +
-          '<button class="btn btn-primary btn-sm" data-bulk-approve="1"' + (selIds.length ? '' : ' disabled') + '>' +
-            '✓ Setujui' + (selIds.length ? ' ' + selIds.length + ' (+' + selPts + ' poin)' : ' terpilih') +
+          '<button class="btn btn-ghost btn-sm" data-bulk-reject="1"' + ((selIds.length && !bulkBusy) ? '' : ' disabled') + '>✕ Tolak' + (selIds.length ? ' ' + selIds.length : '') + '</button>' +
+          '<button class="btn btn-primary btn-sm" data-bulk-approve="1"' + ((selIds.length && !bulkBusy) ? '' : ' disabled') + '>' +
+            (bulkBusy ? '⏳ Memproses…' : ('✓ Setujui' + (selIds.length ? ' ' + selIds.length + ' (+' + selPts + ' poin)' : ' terpilih'))) +
           '</button>' +
         '</div>' +
       '</div>';
@@ -550,7 +564,7 @@
       h += '<h3 class="sec-title">' + cat.icon + ' ' + cat.name + ' <span class="muted">(' + list.length + ')</span></h3>';
       h += '<div class="list">' + list.map(function (t) {
         return '<div class="card task-row"><div class="task-main"><b>' + esc(t.title) + '</b>' +
-          (t.custom ? '<span class="pill pill-custom">' + (t.by === 'child' ? 'buatan anak' : 'buatan orang tua') + '</span>' : '') + '</div>' +
+          (t.custom ? '<span class="pill pill-custom">' + (t.by === 'child' ? ('buatan ' + esc((childById(t.byChild) || { name: 'anak' }).name)) : 'buatan orang tua') + '</span>' : '') + '</div>' +
           '<div class="task-right"><span class="pts">+' + t.points + '</span>' +
           '<button class="iconbtn danger" data-rmtask="' + esc(t.id) + '" aria-label="Hapus tugas">🗑</button></div></div>';
       }).join('') + '</div>';
@@ -658,6 +672,7 @@
     U.modal(h, {
       title: 'Buat Hadiah / Goals',
       onOpen: function (card) {
+        var mid = U.modalId ? U.modalId() : 0;
         var titleEl = card.querySelector('#ag-title');
         var tgtEl = card.querySelector('#ag-target');
         var errEl = card.querySelector('#ag-err');
@@ -701,7 +716,7 @@
           btn.disabled = true;
           B.addGoal(st.childId, { title: title, icon: st.icon, target: target }).then(function () {
             sfx('levelup');
-            U.closeModal();
+            if (!U.modalId || U.modalId() === mid) U.closeModal();
             U.toast('🎁 Hadiah "' + title + '" dibuat! Muncul di aplikasi anak.', 'ok');
             render();
           }).catch(function (e) {
@@ -798,10 +813,12 @@
         return '<button class="chip' + (view.cat === cat.id ? ' active' : '') + '" data-cat="' + cat.id + '">' + cat.icon + ' ' + cat.name + '</button>';
       }).join('') + '</div>';
     h += '<button class="btn btn-ghost btn-block btn-own-task" data-act="add-child-task" type="button">✏️ Buat Kegiatan Sendiri <small>otomatis +10 poin</small></button>';
-    var allCat = sortTasks(data.tasks.filter(function (t) { return view.cat === 'all' || t.category === view.cat; }));
+    var ownTasks = data.tasks.filter(function (t) { return ownTaskOfChild(t, c.id); });
+    var allCat = sortTasks(ownTasks.filter(function (t) { return view.cat === 'all' || t.category === view.cat; }));
     // kegiatan yang sudah disetujui hari ini pindah ke tab Riwayat
     var list = allCat.filter(function (t) { var st = statusOfTask(c.id, t.id); return !(st && st.status === 'approved'); });
-    var doneToday = allCat.length - list.length;
+    // hitungan "disetujui hari ini" diambil dari SEMUA kegiatan (bukan hanya kategori yang sedang dibuka)
+    var doneToday = ownTasks.filter(function (t) { var st = statusOfTask(c.id, t.id); return !!(st && st.status === 'approved'); }).length;
     // buang pilihan yang tidak layak lagi
     var selectable = list.filter(function (t) { var st = statusOfTask(c.id, t.id); return !(st && st.status === 'pending'); });
     Object.keys(childSel).forEach(function (id) {
@@ -823,7 +840,7 @@
         '<button class="btn btn-primary btn-sm" data-report-batch="1" type="button"' + (selIds.length ? '' : ' disabled') + '>' +
           '📨 Laporkan' + (selIds.length ? ' ' + selIds.length + ' (+' + selPts + ' poin)' : '') +
         '</button>' +
-      '</div>';
+      '</div><div class="task-bar-spacer"></div>';
     }
     h += '<div class="list">';
     list.forEach(function (t) {
@@ -837,7 +854,7 @@
       h += '<div class="card task-card' + (sel ? ' sel' : '') + (pending ? ' task-pending' : '') + (flashTask && flashTask.id === t.id && (Date.now() - flashTask.at < 1500) ? ' flash' : '') + '">' +
         (pending ? '<span class="task-check-space"></span>' : '<button class="bulk-check task-check' + (sel ? ' on' : '') + '" data-csel="' + esc(t.id) + '" type="button" role="checkbox" aria-checked="' + (sel ? 'true' : 'false') + '" aria-label="Pilih ' + esc(t.title) + '">✓</button>') +
         '<span class="task-cat" style="background:' + cat.color + '">' + cat.icon + '</span>' +
-        '<div class="task-main"><b>' + esc(t.title) + '</b><small>' + cat.name + (t.custom && t.by === 'child' ? ' · <span class="own-tag">kegiatanmu</span>' : '') + (st && st.status === 'rejected' ? ' · <span class="rej-note">ditolak, lapor ulang</span>' : '') + '</small></div>' +
+        '<div class="task-main"><b>' + esc(t.title) + '</b><small>' + cat.name + (t.custom && t.by === 'child' && t.byChild === c.id ? ' · <span class="own-tag">kegiatanmu</span>' : '') + (st && st.status === 'rejected' ? ' · <span class="rej-note">ditolak, lapor ulang</span>' : '') + '</small></div>' +
         '<div class="task-act">' + right + '</div></div>';
     });
     if (!list.length) h += '<div class="empty"><div class="empty-ico">🎉</div><b>' + (doneToday > 0 ? 'Semua kegiatan di sini sudah kamu selesaikan!' : 'Belum ada tugas di kategori ini.') + '</b><p>' + (doneToday > 0 ? 'Laporan yang disetujui orang tua ada di tab Riwayat.' : 'Minta orang tua menambah tugas di aplikasinya.') + '</p></div>';
@@ -1031,8 +1048,50 @@
      supaya aksi tidak pernah memutuskan laporan yang tidak terlihat/dihitung di layar */
   function selectedPending() {
     return data.reports.filter(function (r) {
-      return r.status === 'pending' && bulkSel[r.id] && (bulkChild === 'all' || r.childId === bulkChild);
+      return r.status === 'pending' && bulkSel[r.id] && (bulkChild === 'all' || r.childId === bulkChild)
+        && data.children.some(function (c) { return c.id === r.childId; });
     });
+  }
+
+  /* jalankan keputusan (approved/rejected) satu per satu dengan pengaman:
+     - tiap panggilan dibungkus Promise + timeout 15 dtk (tidak bisa menggantung selamanya)
+     - token sesi: logout mengganti bulkToken → antrean lama berhenti tanpa menyentuh sesi baru
+     - bulkBusy selalu dibersihkan di finally & tombol ditampilkan nonaktif selama proses */
+  function runBulkDecision(pend, status) {
+    var my = {};
+    bulkToken = my;
+    bulkBusy = true;
+    render();
+    var remaining = pend.slice(), done = 0, granted = 0, fail = 0;
+    function finish() {
+      if (bulkToken !== my) return;
+      bulkBusy = false;
+      if (done) {
+        if (status === 'approved') { sfx('approve'); U.toast(done + ' laporan disetujui' + (fail ? ' · ' + fail + ' gagal' : '') + ' · +' + granted + ' poin', 'ok'); }
+        else { sfx('reject'); U.toast(done + ' laporan ditolak' + (fail ? ' · ' + fail + ' gagal' : ''), 'warn'); }
+      } else { sfx('reject'); U.toast(status === 'approved' ? 'Gagal menyetujui laporan.' : 'Gagal menolak laporan.', 'err'); }
+      render();
+    }
+    function step() {
+      if (bulkToken !== my) return;         /* sesi berubah → hentikan antrean lama */
+      if (!remaining.length) { finish(); return; }
+      var r = remaining.shift();
+      var p = new Promise(function (resolve) {
+        var settled = false;
+        function res(v) { if (settled) return; settled = true; clearTimeout(timer); resolve(v); }
+        var timer = setTimeout(function () { res('timeout'); }, 15000);
+        try {
+          Promise.resolve().then(function () { return B.decideReport(r.id, status); })
+            .then(function () { res('ok'); }, function (e) { console.warn('bulk decide gagal', r.id, e && e.message); res('err'); });
+        } catch (e) { console.warn('bulk decide throw', r.id, e && e.message); res('err'); }
+      });
+      p.then(function (out) {
+        if (bulkToken !== my) return;
+        if (out === 'ok') { done++; if (status === 'approved') granted += (r.points || 0); delete bulkSel[r.id]; } else fail++;
+        step();
+      });
+    }
+    step();
   }
 
   function approveSelected() {
@@ -1045,28 +1104,8 @@
     U.confirmDialog('Setujui ' + pend.length + ' laporan?',
       'Poin total +' + total + ' akan diberikan ke ' + names.join(', ') + '.',
       'Setujui Semua', 'Batal').then(function (ok) {
-      if (!ok) return;
-      bulkBusy = true;
-      var remaining = pend.slice(), done = 0, granted = 0, fail = 0;
-      function next() {
-        if (!remaining.length) {
-          bulkBusy = false;
-          if (done) { sfx('approve'); U.toast(done + ' laporan disetujui' + (fail ? ' · ' + fail + ' gagal' : '') + ' · +' + granted + ' poin', 'ok'); }
-          else { sfx('reject'); U.toast('Gagal menyetujui laporan.', 'err'); }
-          render();
-          return;
-        }
-        var r = remaining.shift();
-        B.decideReport(r.id, 'approved').then(function () {
-          done++; granted += (r.points || 0); delete bulkSel[r.id];
-          next();
-        }).catch(function (e) {
-          fail++;
-          console.warn('bulk approve gagal', r.id, e && e.message);
-          next();
-        });
-      }
-      next();
+      if (!ok || bulkBusy) return;
+      runBulkDecision(pend, 'approved');
     });
   }
 
@@ -1079,28 +1118,8 @@
     U.confirmDialog('Tolak ' + pend.length + ' laporan?',
       'Laporan berikut belum disetujui untuk ' + names.join(', ') + '. Anak bisa melapor ulang nanti.',
       'Tolak Semua', 'Batal').then(function (ok) {
-      if (!ok) return;
-      bulkBusy = true;
-      var remaining = pend.slice(), done = 0, fail = 0;
-      function next() {
-        if (!remaining.length) {
-          bulkBusy = false;
-          if (done) { sfx('reject'); U.toast(done + ' laporan ditolak' + (fail ? ' · ' + fail + ' gagal' : ''), 'warn'); }
-          else { sfx('reject'); U.toast('Gagal menolak laporan.', 'err'); }
-          render();
-          return;
-        }
-        var r = remaining.shift();
-        B.decideReport(r.id, 'rejected').then(function () {
-          done++; delete bulkSel[r.id];
-          next();
-        }).catch(function (e) {
-          fail++;
-          console.warn('bulk reject gagal', r.id, e && e.message);
-          next();
-        });
-      }
-      next();
+      if (!ok || bulkBusy) return;
+      runBulkDecision(pend, 'rejected');
     });
   }
 
@@ -1239,10 +1258,16 @@
           coins: Number(c.coins) || 0, farm: c.farm || null, progress: c.games || null,
           coinHook: function (delta) {
             B.addCoins(cid, delta).then(function (next) {
-              if (typeof next === 'number') window.TD_GAMES.setCoins(next);
-              var cc = childById(cid);
-              if (cc) { cc.coins = (typeof next === 'number') ? next : Math.max(0, (Number(cc.coins) || 0) + delta); }
-            }).catch(function (e) { console.warn('simpan koin gagal', e && e.message); });
+              if (typeof next === 'number') {
+                window.TD_GAMES.setCoins(next);
+                var cc = childById(cid);
+                if (cc) cc.coins = next;
+              }
+            }).catch(function (e) {
+              /* jangan ubah saldo lokal saat gagal: sebelumnya saldo tampak bertambah padahal Firestore menolak */
+              console.warn('simpan koin gagal', e && e.message);
+              U.toast('Koin gagal disimpan. Periksa koneksi lalu coba lagi.', 'err');
+            });
           },
           farmHook: function (farm) {
             var cc2 = childById(cid); if (cc2) cc2.farm = farm;
@@ -1275,6 +1300,7 @@
       b.addEventListener('click', function () {
         var c = childById(session.childId) || { id: session.childId };
         var list = data.tasks.filter(function (t) {
+          if (!ownTaskOfChild(t, c.id)) return false;
           if (view.cat !== 'all' && t.category !== view.cat) return false;
           var st = statusOfTask(c.id, t.id);
           return !(st && (st.status === 'approved' || st.status === 'pending'));
@@ -1348,6 +1374,7 @@
     U.modal(html, {
       title: 'Buat Kegiatan Sendiri',
       onOpen: function (card) {
+        var mid = U.modalId ? U.modalId() : 0;
         var titleEl = card.querySelector('#ct-title');
         var errEl = card.querySelector('#ct-err');
         card.querySelectorAll('[data-ctcat]').forEach(function (b) {
@@ -1366,7 +1393,7 @@
           btn.disabled = true;
           B.addChildTask(c.id || session.childId, { title: title, category: picked }).then(function () {
             sfx('check');
-            U.closeModal();
+            if (!U.modalId || U.modalId() === mid) U.closeModal();
             U.toast('✏️ Kegiatan "' + title + '" ditambahkan! Poin +10 setelah disetujui orang tua.', 'ok');
             render();
           }).catch(function (e) {
@@ -1381,7 +1408,7 @@
   /* ---------- lapor banyak kegiatan sekaligus ---------- */
   function openBatchReport() {
     var c = childById(session.childId) || { id: session.childId, name: 'Anak' };
-    var tasks = data.tasks.filter(function (t) { return childSel[t.id]; });
+    var tasks = data.tasks.filter(function (t) { return childSel[t.id] && ownTaskOfChild(t, c.id); });
     if (!tasks.length) return;
     var total = tasks.reduce(function (a, t) { return a + (t.points || 0); }, 0);
     sfx('pop');
@@ -1395,19 +1422,24 @@
       '<div class="modal-actions"><button class="btn btn-ghost" data-close="1">Belum</button><button class="btn btn-primary" id="rp-ok">Ya, laporkan! 📨</button></div>', {
       title: 'Laporkan ' + tasks.length + ' kegiatan',
       onOpen: function (card) {
+        var mid = U.modalId ? U.modalId() : 0;
         card.querySelector('#rp-ok').addEventListener('click', function () {
           var btn = card.querySelector('#rp-ok');
           btn.disabled = true;
           B.reportTasks(c.id, tasks).then(function () {
-            U.closeModal();
+            if (!U.modalId || U.modalId() === mid) U.closeModal();
             flashTask = { id: tasks[0].id, at: Date.now() };
             childSel = {};
             sfx('send');
             U.toast(tasks.length + ' laporan terkirim! Tunggu konfirmasi orang tua 💌', 'ok');
             render();
           }).catch(function (e) {
+            /* sebagian chunk mungkin sudah tersimpan: tutup modal & render ulang supaya kegiatan
+               yang sudah pending tidak ikut terpilih lagi (retry hanya mengirim sisanya) */
             btn.disabled = false;
-            U.toast(e.message || 'Gagal mengirim', 'err');
+            if (!U.modalId || U.modalId() === mid) U.closeModal();
+            render();
+            U.toast(((e && e.message) || 'Gagal mengirim') + ' — periksa daftar, kegiatan yang sudah terkirim ditandai ⏳', 'err');
           });
         });
       }
@@ -1460,6 +1492,7 @@
       title: 'Tambah anak',
       onOpen: function (card) {
         card.classList.add('modal-add');
+        var modalToken = U.modalId ? U.modalId() : 0;
         var grid = card.querySelector('#ac-grid');
         var picked = card.querySelector('#ac-picked');
         var search = card.querySelector('#ac-search');
@@ -1499,12 +1532,18 @@
           if (!name) { err.textContent = 'Nama anak wajib diisi dulu ya.'; nameInput.focus(); return; }
           save.disabled = true;
           B.createChild({ name: name, animal: chosen }).then(function (res) {
+          sfx('approve');
+          /* hanya tutup/ganti modal bila sheet ini masih yang terbuka (tidak menutup dialog lain) */
+          if (!U.modalId || U.modalId() === modalToken) {
             U.closeModal();
-            sfx('approve');
             showChildCode(name, res.code, chosen);
+          } else {
+            U.toast('Anak "' + name + '" dibuat. Kodenya ada di kartu anak.', 'ok');
+            render();
+          }
           }).catch(function (e) {
-            sync();
-            err.textContent = e.message || 'Gagal membuat anak.';
+          sync();
+          err.textContent = e.message || 'Gagal membuat anak.';
           });
         });
         sync();
@@ -1517,7 +1556,7 @@
       '<p class="center"><b>' + esc(name) + '</b> siap! Bagikan kode ini untuk masuk di HP anak:</p>' +
       '<div class="code-big" id="cc-code">' + esc(code) + '</div>' +
       '<button class="btn btn-primary btn-block" id="cc-copy">Salin Kode</button>' +
-      '<p class="muted center small-note">Di HP anak: pilih <b>Saya Anak</b>, lalu masukkan 8 karakter kode ini. Simpan baik-baik.</p>' +
+      '<p class="muted center small-note">Di HP anak: pilih <b>Anak</b>, lalu masukkan 8 karakter kode ini. Simpan baik-baik.</p>' +
       '</div><div class="modal-actions"><button class="btn btn-ghost btn-block" data-close="1">Selesai</button></div>', {
       title: 'Kode anak berhasil dibuat',
       onOpen: function (card) {
@@ -1749,6 +1788,12 @@
     if (!App || !App.addListener) return;
     try {
       App.addListener('backButton', function () {
+        /* 0) overlay perayaan / evolusi hewan (DOM di body) */
+        var ovl = document.querySelector('.evolve, .celebrate');
+        if (ovl) {
+          var ovb = ovl.querySelector('button');
+          if (ovb) { ovb.click(); return; }
+        }
         /* 1) sheet benih di Kebun (DOM di dalam game-root) */
         var sheet = document.querySelector('.seed-back');
         if (sheet) {
@@ -1756,14 +1801,17 @@
           if (x) x.click();
           return;
         }
-        /* 2) layar game layar penuh: kembali satu langkah di dalam game */
+        /* 2) layar game layar penuh: panel hasil dulu → HUD back → pilih stage */
         if (window.TD_GAMES && document.querySelector('.game-root')) {
+          var gr = document.querySelector('.game-root #gh-result.show');
+          if (gr) {
+            var mb = gr.querySelector('[data-r="menu"]');
+            if (mb) { mb.click(); return; }
+          }
           var hud = document.querySelector('.game-hud-back');
           if (hud) { hud.click(); return; }
           var gb = document.querySelector('.game-back');
           if (gb) { gb.click(); return; }
-          var gr = document.querySelector('.game-root #gh-result.show');
-          if (gr) { var mb = gr.querySelector('[data-r="menu"]'); if (mb) { mb.click(); return; } }
           window.TD_GAMES.close();
           return;
         }

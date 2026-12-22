@@ -1,4 +1,4 @@
-/* Tamadien — hewan peliharaan v2: 57 hewan, 3 tipe tumbuh kembang:
+/* Tamadien — hewan peliharaan v2: 107 hewan (7 grup), 3 tipe tumbuh kembang:
    - mamalia      : Bayi → Remaja → Dewasa (tanpa telur)
    - ovipar       : Telur → Bayi → Remaja → Dewasa
    - metamorfosis : Telur → Ulat → Dewasa (serangga)
@@ -686,11 +686,11 @@
     if (a.extras.indexOf('sharkfin') >= 0 && stage >= 1) {
       s += '<path d="M' + (cx - 8) + ' ' + (cy - ry + 4) + ' l10 -24 l12 24 z" fill="' + a.dark + '"/>';
     }
-    if (a.id === 'gurita') {
+    if (a.tail === 'tentacle') {
       s += '<path d="M' + (cx - 26) + ' ' + (cy + ry - 6) + ' q-10 18 2 22 q10 2 12 -8 M' + (cx - 6) + ' ' + (cy + ry - 4) + ' q-6 20 4 24 q10 2 12 -10 M' + (cx + 14) + ' ' + (cy + ry - 6) + ' q8 18 -2 24 q-10 2 -12 -10" stroke="' + a.main + '" stroke-width="8" fill="none" stroke-linecap="round"/>';
     }
     /* sirip samping */
-    if (a.id !== 'gurita' && a.id !== 'kepiting') {
+    if (a.tail !== 'tentacle' && a.id !== 'kepiting') {
       s += '<path d="M' + (cx - 10) + ' ' + (cy - ry + 8) + ' q10 -12 24 -4 q-10 8 -24 4 z" fill="' + a.dark + '" opacity=".85"/>';
     }
     /* mata & mulut (kiri) */

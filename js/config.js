@@ -2,7 +2,7 @@
    FIREBASE diisi dari Firebase Console → Project settings → Your apps → Web app.
    Selama masih berisi "PASTE", aplikasi otomatis memakai Mode Demo (localStorage). */
 window.TD_CONFIG = {
-  VERSION: '2.3.0',
+  VERSION: '2.3.1',
   UPDATE_URL: '',
   FIREBASE: {
       "apiKey": "AIzaSyD9HpMYndcgXBtP0C2vI_wdApw69lely1U",
@@ -16,5 +16,7 @@ window.TD_CONFIG = {
 
 window.TD_FIREBASE_READY = function () {
   var f = window.TD_CONFIG.FIREBASE || {};
-  return !!(f.apiKey && String(f.apiKey).indexOf('PASTE') !== 0 && f.projectId && String(f.projectId).indexOf('PASTE') !== 0);
+  var key = String(f.apiKey || ''), pid = String(f.projectId || '');
+  /* apiKey web Firebase selalu 39 karakter diawali AIza; placeholder/terpotong = Mode Demo */
+  return /^AIza[0-9A-Za-z_-]{35}$/.test(key) && !!(pid && pid.indexOf('PASTE') !== 0);
 };

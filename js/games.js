@@ -326,6 +326,7 @@
       root: root
     };
     function fit() {
+      if (rt.locked) return;   /* ukuran kanvas dikunci selama satu stage berjalan (layout game dihitung di init) */
       var r = canvas.getBoundingClientRect();
       if (!r.width) return;
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -388,6 +389,7 @@
       rt.hud.title(game.emoji + ' ' + game.name + ' · Stage ' + stage);
       rt.last = 0;
       try { game.init(rt); } catch (e) { console.error('game init error', gameId, e); }
+      rt.locked = true;
       rt.raf = requestAnimationFrame(loop);
     });
     function loop(ts) {
@@ -410,8 +412,13 @@
       stars = Math.max(1, Math.min(3, stars || 1));
       var gain = 0;
       if (win) {
+        var prevBest = starsOf(gameId, stage);
         recordStars(gameId, stage, stars);
-        gain = stageCoins(stage, stars) + Math.max(0, Math.round(Number(extraCoins) || 0));
+        /* koin penuh hanya saat rekor bintang stage ini naik; ulang stage yang sudah tamat = 1 koin
+           (mencegah stage 1 diulang terus sebagai sumber koin tanpa batas) */
+        gain = stars > prevBest
+          ? stageCoins(stage, stars) + Math.max(0, Math.round(Number(extraCoins) || 0))
+          : 1;
         award(rt, gain);
       }
       var nextOk = win && stage < STAGES;
@@ -511,7 +518,7 @@
       if (st.passed >= st.need) {
         var bonus = Math.ceil(st.need / 3);
         var stars = st.coins >= bonus ? 3 : (st.coins >= 1 ? 2 : 1);
-        rt.finish(true, stars, 'Kamu lolos ' + st.need + ' rintangan dan mengumpulkan ' + st.coins + ' bintang ⭐', st.coins);
+        rt.finish(true, stars, 'Kamu lolos ' + st.need + ' rintangan dan mengumpulkan ' + st.coins + ' koin 💰', st.coins);
         return;
       }
 
@@ -544,7 +551,7 @@
       }
       drawPet(rt, petX, st.y, 56, st.rot);
       updParts(rt, dt); drawParts(rt);
-      rt.hud.right('<span class="gh-badge">🎯 ' + st.passed + '/' + st.need + '</span><span class="gh-badge">⭐ ' + st.coins + '</span>');
+      rt.hud.right('<span class="gh-badge">🎯 ' + st.passed + '/' + st.need + '</span><span class="gh-badge">💰 ' + st.coins + '</span>');
     }
   };
 
@@ -613,7 +620,7 @@
             st.monsters.forEach(function (m) {
               if (!m.alive) return;
               var d = Math.hypot(m.x - p.x, m.y - p.y);
-              if (d < 84) { m.vx += (m.x - p.x) / d * 260; m.vy -= 180; }
+              if (d < 84) { if (d > 0.001) { m.vx += (m.x - p.x) / d * 260; } m.vy -= 180; }
             });
           }
         }

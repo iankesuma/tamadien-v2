@@ -49,9 +49,14 @@
   }
 
   /* Modal / bottom sheet */
+  var modalSeq = 0, activeConfirm = null;
   function modal(html, opts) {
     opts = opts || {};
     var root = $('#modal-root');
+    /* modal baru menggantikan modal lama → pastikan confirm lama tidak menggantung */
+    if (activeConfirm && !opts._keepConfirm) { var ac = activeConfirm; activeConfirm = null; ac(false); }
+    if (root._tdOnClose) { var prevCb = root._tdOnClose; root._tdOnClose = null; try { prevCb(); } catch (e) {} }
+    root._tdModalSeq = ++modalSeq;
     root.innerHTML = '<div class="modal-back" data-close="1"><div class="modal-card" role="dialog" aria-modal="true">' +
       (opts.title ? '<div class="modal-head"><h3>' + esc(opts.title) + '</h3><button class="iconbtn" data-close="1" aria-label="Tutup">✕</button></div>' : '') +
       '<div class="modal-body">' + html + '</div></div></div>';
@@ -62,26 +67,38 @@
     if (opts.onOpen) opts.onOpen(root.querySelector('.modal-card'));
     return root;
   }
+  function modalId() { var root = $('#modal-root'); return (root && root._tdModalSeq) || 0; }
   function closeModal() {
     var root = $('#modal-root');
     var cb = root && root._tdOnClose;
     if (root) { root._tdOnClose = null; root.innerHTML = ''; }
+    if (activeConfirm) { var ac = activeConfirm; activeConfirm = null; ac(false); }
     if (cb) { try { cb(); } catch (e) {} }
   }
-  function clearModals() { var root = $('#modal-root'); if (root) { root._tdOnClose = null; root.innerHTML = ''; } }
+  function clearModals() {
+    var root = $('#modal-root');
+    if (root) { root._tdOnClose = null; root.innerHTML = ''; }
+    if (activeConfirm) { var ac = activeConfirm; activeConfirm = null; ac(false); }
+  }
 
   function confirmDialog(title, text, okLabel, cancelLabel) {
     return new Promise(function (resolve) {
       var done = false;
-      function fin(v) { if (done) return; done = true; closeModal(); resolve(v); }
+      function settle(v) { if (done) return; done = true; if (activeConfirm === settle) activeConfirm = null; resolve(v); }
+      activeConfirm = settle;
       modal('<p class="modal-text">' + esc(text) + '</p>' +
         '<div class="modal-actions"><button class="btn btn-ghost" data-x="0">' + esc(cancelLabel || 'Batal') + '</button>' +
         '<button class="btn btn-primary" data-x="1">' + esc(okLabel || 'Ya') + '</button></div>', {
         title: title,
-        onClose: function () { if (!done) { done = true; resolve(false); } },
+        _keepConfirm: true,
+        onClose: function () { settle(false); },
         onOpen: function (card) {
           card.querySelectorAll('[data-x]').forEach(function (b) {
-            b.addEventListener('click', function () { fin(b.dataset.x === '1'); });
+            b.addEventListener('click', function () {
+              var v = b.dataset.x === '1';
+              settle(v);
+              closeModal();
+            });
           });
         }
       });
@@ -123,7 +140,7 @@
 
   window.TD_UI = {
     $: $, $all: $all, esc: esc, dayKey: dayKey, fmtDate: fmtDate, timeAgo: timeAgo,
-    toast: toast, modal: modal, closeModal: closeModal, clearModals: clearModals, confirmDialog: confirmDialog,
+    toast: toast, modal: modal, closeModal: closeModal, clearModals: clearModals, confirmDialog: confirmDialog, modalId: modalId,
     genCode: genCode, logoSVG: logoSVG, initials: initials
   };
 })();

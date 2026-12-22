@@ -139,9 +139,10 @@
           });
           n++;
         });
-        return n ? batch.commit() : null;
-      }).then(function () {
-        return db.doc('families/' + fid).update({ tasksVersion: CATALOG_V() });
+        return n ? batch.commit().then(function () { return n; }) : 0;
+      }).then(function (n) {
+        if (n) return db.doc('families/' + fid).update({ tasksVersion: CATALOG_V() });
+        return null;
       }).catch(function (e) { console.warn('backfill tasks gagal', e && e.message); })
         .then(function () { delete backfilling[fid]; });
     }
@@ -161,28 +162,41 @@
       return new Promise(function (resolve) {
         auth.onAuthStateChanged(function (user) {
           if (!user) { emitAuth(null); stopSubs(); return; }
-          /* Anak: users/{uid} ada (anak tidak boleh membaca families/{uid} dirinya sendiri,
-             jadi users/{uid} HARUS dicek lebih dulu). Orang tua: families/{uid} ada. */
-          db.doc('users/' + user.uid).get().then(function (u) {
-            if (u.exists && u.data().role === 'child' && u.data().familyId) {
-              startFamily(u.data().familyId, { role: 'child', uid: user.uid, familyId: u.data().familyId, childId: u.data().childId || user.uid });
-              return;
-            }
-            /* akun yatim: akun anak (anak.*@tamadien.id) tanpa indeks users/{uid} (mis. pendaftaran gagal separuh).
-               Jangan pernah diperlakukan sebagai orang tua — keluarkan dengan aman. */
-            if (/^anak\..+@tamadien\.id$/i.test(user.email || '')) {
-              auth.signOut().catch(function () {});
-              emitAuth(null);
-              return;
-            }
-            return db.doc('families/' + user.uid).get().then(function (fam) {
-              var ready = fam.exists ? null : ensureFamily(user.uid, user.email);
-              return Promise.resolve(ready).then(function () {
+          /* Keamanan: pemilik keluarga (families/{uid} ada) SELALU diperlakukan sebagai orang tua.
+             Anak tidak boleh membaca families/{uid} miliknya sendiri → get() ditolak → baru cek users/{uid}.
+             Indeks users/{uid} hanya dipercaya bila profil anak families/{fid}/children/{uid} benar-benar ada. */
+          function detectChild() {
+            return db.doc('users/' + user.uid).get().then(function (u) {
+              if (u.exists && u.data().role === 'child' && u.data().familyId) {
+                var fid = u.data().familyId, cid = u.data().childId || user.uid;
+                return db.doc('families/' + fid + '/children/' + cid).get().then(function (c) {
+                  if (c.exists) {
+                    startFamily(fid, { role: 'child', uid: user.uid, familyId: fid, childId: cid });
+                    return;
+                  }
+                  throw new Error('profil anak tidak ada');
+                });
+              }
+              /* akun yatim (anak.*@tamadien.id tanpa indeks users): jangan pernah dianggap orang tua */
+              if (/^anak\..+@tamadien\.id$/i.test(user.email || '')) {
+                auth.signOut().catch(function () {});
+                emitAuth(null);
+                return;
+              }
+              return ensureFamily(user.uid, user.email).then(function () {
                 startFamily(user.uid, { role: 'parent', uid: user.uid, familyId: user.uid });
               });
             });
-          }).catch(function (e) {
+          }
+          db.doc('families/' + user.uid).get().then(function (fam) {
+            if (fam.exists) {
+              startFamily(user.uid, { role: 'parent', uid: user.uid, familyId: user.uid });
+              return null;
+            }
+            return detectChild();
+          }, function () { return detectChild(); }).catch(function (e) {
             console.error('init auth detect gagal', e && e.code, e && e.message);
+            try { auth.signOut(); } catch (x) {}
             emitAuth(null);
           });
         });
@@ -209,26 +223,59 @@
       } else {
         state.family = { id: fid };
       }
-      unsubs.push(base.collection('children').onSnapshot(function (qs) {
-        state.children = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
-        state.ready = true;
-        emitData();
-      }, function (e) { console.warn('children listener', e && e.message); }));
+      if (session.role === 'parent') {
+        unsubs.push(base.collection('children').onSnapshot(function (qs) {
+          state.children = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+          state.ready = true;
+          emitData();
+        }, function (e) {
+          console.warn('children listener', e && e.message);
+          state.ready = true; state.loadError = errMsg(e); emitData();
+        }));
+      } else {
+        /* anak hanya membaca profilnya sendiri (aturan Firestore menolak baca profil saudara) */
+        var ownRef = base.collection('children').doc(session.childId || session.uid);
+        unsubs.push(ownRef.onSnapshot(function (d) {
+          state.children = d.exists ? [Object.assign({ id: d.id }, d.data())] : [];
+          state.ready = true;
+          emitData();
+        }, function (e) {
+          console.warn('child profile listener', e && e.message);
+          state.ready = true; state.loadError = errMsg(e); emitData();
+        }));
+      }
       unsubs.push(base.collection('tasks').orderBy('createdAt', 'asc').onSnapshot(function (qs) {
         state.tasks = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
         emitData();
-      }));
-      unsubs.push(base.collection('reports').orderBy('createdAt', 'desc').limit(120).onSnapshot(function (qs) {
-        recentReports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
-        rebuildReports();
-        emitData();
-      }));
-      /* semua laporan pending (tanpa limit) — supaya antrean orang tua tidak terpotong */
-      unsubs.push(base.collection('reports').where('status', '==', 'pending').onSnapshot(function (qs) {
-        pendingReports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
-        rebuildReports();
-        emitData();
-      }, function (e) { console.warn('pending listener', e && e.message); }));
+      }, function (e) { console.warn('tasks listener', e && e.message); }));
+      if (session.role === 'parent') {
+        unsubs.push(base.collection('reports').orderBy('createdAt', 'desc').limit(120).onSnapshot(function (qs) {
+          recentReports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+          rebuildReports();
+          emitData();
+        }, function (e) { console.warn('reports listener', e && e.message); }));
+        /* semua laporan pending (tanpa limit) — supaya antrean orang tua tidak terpotong */
+        unsubs.push(base.collection('reports').where('status', '==', 'pending').onSnapshot(function (qs) {
+          pendingReports = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+          rebuildReports();
+          emitData();
+        }, function (e) { console.warn('pending listener', e && e.message); }));
+      } else {
+        /* anak hanya membaca laporannya sendiri (tanpa orderBy → cukup indeks otomatis single-field) */
+        unsubs.push(base.collection('reports').where('childId', '==', session.childId || session.uid).onSnapshot(function (qs) {
+          var all = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+          pendingReports = all.filter(function (r) { return r.status === 'pending'; });
+          recentReports = all.sort(function (a, b) {
+            function tms(x) { var v = x && x.createdAt; if (v && v.toDate) return v.toDate().getTime(); if (v && v.seconds) return v.seconds * 1000; return Number(v) || 0; }
+            return tms(b) - tms(a);
+          }).slice(0, 120);
+          rebuildReports();
+          emitData();
+        }, function (e) {
+          console.warn('child reports listener', e && e.message);
+          pendingReports = []; recentReports = []; rebuildReports(); emitData();
+        }));
+      }
       emitAuth(session);
     }
 
@@ -268,23 +315,36 @@
       var code = (o.code || U.genCode()).toUpperCase();
       var sec = childAuth();
       var secAuth = sec.auth();
+      var createdUid = null, fid = s.familyId;
       return secAuth.createUserWithEmailAndPassword(childEmail(code), childPass(code)).then(function (cred) {
-        var cid = cred.user.uid;
-        var fid = s.familyId;
-        var batch = db.batch();
-        batch.set(db.doc('users/' + cid), { role: 'child', familyId: fid, childId: cid, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
-        batch.set(db.doc('families/' + fid + '/children/' + cid), {
+        createdUid = cred.user.uid;
+        /* URUTAN PENTING: profil children/{uid} dulu (aturan users create mensyaratkan profil anak ada),
+           baru indeks users/{uid}. Tidak dalam satu batch karena exists() dievaluasi sebelum batch. */
+        return db.doc('families/' + fid + '/children/' + createdUid).set({
           name: o.name, animal: o.animal, code: code,
           xp: 0, points: 0, coins: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
-        return batch.commit().then(function () {
-          return secAuth.signOut();
-        }).then(function () { return sec.delete(); }).then(function () {
-          return { id: cid, code: code };
+      }).then(function () {
+        return db.doc('users/' + createdUid).set({
+          role: 'child', familyId: fid, childId: createdUid, createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
+      }).then(function () {
+        return secAuth.signOut().catch(function () {});
+      }).then(function () { return sec.delete().catch(function () {}); }).then(function () {
+        return { id: createdUid, code: code };
       }).catch(function (e) {
-        try { sec.delete(); } catch (x) {}
-        throw new Error(errMsg(e));
+        /* gagal di tengah: bersihkan akun auth & profil agar kode tidak hangus / akun yatim tidak tertinggal */
+        if (createdUid) {
+          db.doc('users/' + createdUid).delete().catch(function () {});
+          db.doc('families/' + fid + '/children/' + createdUid).delete().catch(function () {});
+        }
+        try {
+          if (createdUid && secAuth.currentUser) secAuth.currentUser.delete().catch(function () {});
+        } catch (x) {}
+        setTimeout(function () { try { sec.delete(); } catch (x) {} }, 1500);
+        var msg = errMsg(e);
+        if ((e && e.code || '').indexOf('email-already-in-use') >= 0) msg = 'Kode ini sudah terpakai. Coba buat lagi (kode baru).';
+        throw new Error(msg);
       });
     };
 
@@ -298,6 +358,23 @@
             var b = db.batch();
             qs.forEach(function (d) { b.delete(d.ref); });
             return b.commit();
+          });
+        })
+        .then(function () {
+          /* hapus laporan anak ini supaya tidak jadi laporan hantu di antrean orang tua */
+          return db.collection('families/' + fid + '/reports').where('childId', '==', childId).get().then(function (qs) {
+            if (qs.empty) return null;
+            var docs = qs.docs, seq = Promise.resolve();
+            for (var i = 0; i < docs.length; i += 400) {
+              (function (part) {
+                seq = seq.then(function () {
+                  var b = db.batch();
+                  part.forEach(function (d) { b.delete(d.ref); });
+                  return b.commit();
+                });
+              })(docs.slice(i, i + 400));
+            }
+            return seq;
           });
         })
         .then(function () {
@@ -372,17 +449,24 @@
     backend.reportTask = function (childId, task) { return backend.reportTasks(childId, [task]); };
 
     backend.decideReport = function (reportId, status) {
+      if (!curSession) return Promise.reject(new Error('Sesi sudah berakhir. Silakan masuk lagi.'));
       if (status !== 'approved' && status !== 'rejected') return Promise.reject(new Error('Status tidak dikenal.'));
       var fid = curSession.familyId;
       var repRef = db.doc('families/' + fid + '/reports/' + reportId);
       return db.runTransaction(function (tr) {
+        var r = null, childRef = null;
         return tr.get(repRef).then(function (snap) {
           if (!snap.exists) throw new Error('Laporan tidak ditemukan.');
-          var r = snap.data();
+          r = snap.data();
           if (r.status !== 'pending') throw new Error('Laporan ini sudah diputuskan.');
+          childRef = db.doc('families/' + fid + '/children/' + r.childId);
+          return tr.get(childRef);
+        }).then(function (cs) {
           tr.update(repRef, { status: status, decidedAt: firebase.firestore.FieldValue.serverTimestamp(), decidedBy: curSession.uid });
           if (status === 'approved') {
-            tr.update(db.doc('families/' + fid + '/children/' + r.childId), {
+            /* profil anak bisa saja sudah dihapus — jangan update dokumen yang tidak ada (NOT_FOUND) */
+            if (!cs.exists) throw new Error('Profil anak sudah dihapus; laporan tidak bisa disetujui.');
+            tr.update(childRef, {
               xp: firebase.firestore.FieldValue.increment(r.points),
               points: firebase.firestore.FieldValue.increment(r.points)
             });
@@ -393,16 +477,29 @@
 
     /* koin game (mata uang Toko) & kebun (tanam) disimpan di dokumen anak */
     backend.addCoins = function (childId, delta) {
+      if (!curSession) return Promise.reject(new Error('Sesi sudah berakhir. Silakan masuk lagi.'));
       var fid = curSession.familyId;
       var ref = db.doc('families/' + fid + '/children/' + childId);
-      return db.runTransaction(function (tr) {
-        return tr.get(ref).then(function (snap) {
-          if (!snap.exists) throw new Error('Profil anak tidak ditemukan.');
-          var next = Math.max(0, (Number(snap.data().coins) || 0) + Math.round(Number(delta) || 0));
-          tr.update(ref, { coins: next });
-          return next;
+      var remain = Math.round(Number(delta) || 0);
+      var last = 0;
+      /* aturan Firestore membatasi |Δcoins| ≤ 500 per tulisan → pecah delta besar jadi beberapa transaksi */
+      function applyChunk(chunk) {
+        return db.runTransaction(function (tr) {
+          return tr.get(ref).then(function (snap) {
+            if (!snap.exists) throw new Error('Profil anak tidak ditemukan.');
+            var next = Math.max(0, (Number(snap.data().coins) || 0) + chunk);
+            tr.update(ref, { coins: next });
+            return next;
+          });
         });
-      }).catch(function (e) { throw new Error(errMsg(e)); });
+      }
+      function loop() {
+        if (!remain) return Promise.resolve(last);
+        var chunk = Math.max(-450, Math.min(450, remain));
+        remain -= chunk;
+        return applyChunk(chunk).then(function (next) { last = next; return loop(); });
+      }
+      return (remain === 0 ? applyChunk(0) : loop()).catch(function (e) { throw new Error(errMsg(e)); });
     };
     backend.saveFarm = function (childId, farm) {
       var fid = curSession.familyId;
@@ -575,6 +672,8 @@
     };
     backend.removeChild = function (childId) {
       state.children = state.children.filter(function (c) { return c.id !== childId; });
+      /* samakan dengan Firebase: laporan anak yang dihapus ikut dibersihkan */
+      state.reports = state.reports.filter(function (r) { return r.childId !== childId; });
       persist(); emit();
       return Promise.resolve();
     };
@@ -629,6 +728,7 @@
       if (rep.status !== 'pending') return Promise.reject(new Error('Laporan ini sudah diputuskan.'));
       rep.status = status;
       rep.decidedAt = Date.now();
+      rep.decidedBy = state.session ? state.session.uid : '';
       if (status === 'approved') {
         state.children.forEach(function (c) {
           if (c.id === rep.childId) { c.xp = (c.xp || 0) + rep.points; c.points = (c.points || 0) + rep.points; }
@@ -654,6 +754,7 @@
       return Promise.resolve();
     };
     backend.addGoal = function (childId, goal) {
+      if (!goal || !String(goal.title || '').trim() || !(Number(goal.target) > 0)) return Promise.reject(new Error('Hadiah belum lengkap.'));
       var c = null;
       state.children.forEach(function (x) { if (x.id === childId) c = x; });
       if (!c) return Promise.reject(new Error('Profil anak tidak ditemukan.'));
@@ -661,7 +762,7 @@
       if (c.goals.length >= 12) return Promise.reject(new Error('Maksimal 12 hadiah per anak. Hapus yang lain dulu.'));
       c.goals.push({
         id: goal.id || ('g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)),
-        title: String(goal.title).slice(0, 60), icon: String(goal.icon || '🎁').slice(0, 8),
+        title: String(goal.title).trim().slice(0, 60), icon: String(goal.icon || '🎁').slice(0, 8),
         target: Math.max(1, Math.round(Number(goal.target) || 0)),
         createdAt: Date.now(), claimed: false, claimedAt: 0
       });
@@ -669,18 +770,24 @@
       return Promise.resolve(c.goals);
     };
     backend.claimGoal = function (childId, goalId) {
+      var touched = false;
       state.children.forEach(function (x) {
         if (x.id !== childId) return;
-        (x.goals || []).forEach(function (g) { if (g.id === goalId) { g.claimed = true; g.claimedAt = Date.now(); } });
+        (x.goals || []).forEach(function (g) { if (g.id === goalId) { g.claimed = true; g.claimedAt = Date.now(); touched = true; } });
       });
+      if (!touched) return Promise.reject(new Error('Hadiah tidak ditemukan.'));
       persist(); emit();
       return Promise.resolve();
     };
     backend.removeGoal = function (childId, goalId) {
+      var before = 0, after = 0;
       state.children.forEach(function (x) {
         if (x.id !== childId) return;
+        before = (x.goals || []).length;
         x.goals = (x.goals || []).filter(function (g) { return g.id !== goalId; });
+        after = x.goals.length;
       });
+      if (!before && !after) return Promise.reject(new Error('Profil anak tidak ditemukan.'));
       persist(); emit();
       return Promise.resolve();
     };

@@ -107,7 +107,7 @@
       if (!st.tex || st.texN !== n || st.texImg !== img) {
         st.tex = [];
         st.texN = n; st.texImg = img;
-        var TS = 150 * n; /* resolusi gambar dasar */
+        var TS = 64 * n; /* resolusi tile 3x3=192 .. 5x5=320 (dulu 150*n → 25 kanvas 750² ≈ 56 MB per stage) */
         var iw = img ? (img.naturalWidth || 160) : 160;
         var ih = img ? (img.naturalHeight || 180) : 180;
         /* gambar SVG → canvas 1:1 dulu: drawImage SVG dgn skala sering gagal diam-diam di WebView */
@@ -307,7 +307,8 @@
       var p = st.next || this.shape();
       st.next = this.shape();
       st.piece = { m: p.m, col: p.col, x: Math.floor((st.cols - p.m[0].length) / 2), y: 0 };
-      if (this.collide(st, st.piece, 0, 0)) { st.overT = 1.2; }
+      /* blok baru tidak bertumpuk → batalkan hitungan game-over lama (bisa pulih dengan menghapus baris) */
+      st.overT = this.collide(st, st.piece, 0, 0) ? 1.2 : 0;
     },
     collide: function (st, piece, dx, dy, m) {
       var mat = m || piece.m;
