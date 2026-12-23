@@ -1,4 +1,6 @@
-/* Tamadien — hewan peliharaan v2: 107 hewan (7 grup), 3 tipe tumbuh kembang:
+/* Tamadien — hewan peliharaan v2: 50 karakter HD (5 grup), semua ovipar: Telur → Bayi → Remaja → Dewasa.
+   Gambar tiap fase memakai aset luar (WebP HD) lewat js/pet-art.js; generator SVG di bawah = fallback bila aset tidak ada.
+   Arsitektur tumbuh kembang yang didukung:
    - mamalia      : Bayi → Remaja → Dewasa (tanpa telur)
    - ovipar       : Telur → Bayi → Remaja → Dewasa
    - metamorfosis : Telur → Ulat → Dewasa (serangga)
@@ -18,13 +20,11 @@
   var T_DEWASA = Math.round(D * 6.5);
 
   var GROUPS = [
-    { id: 'mamalia', name: 'Mamalia', icon: '🐾' },
-    { id: 'unggas', name: 'Unggas', icon: '🐦' },
-    { id: 'ikan', name: 'Ikan & Laut', icon: '🐟' },
-    { id: 'reptil', name: 'Reptil & Amfibi', icon: '🦎' },
-    { id: 'serangga', name: 'Serangga', icon: '🦋' },
-    { id: 'hero', name: 'Pahlawan', icon: '🦸' },
-    { id: 'tokoh', name: 'Putri & Peri', icon: '👑' }
+    { id: 'naga', name: 'Naga & Dino', icon: '🐉' },
+    { id: 'laut', name: 'Laut & Es', icon: '🌊' },
+    { id: 'langit', name: 'Langit', icon: '🦅' },
+    { id: 'rimba', name: 'Rimba', icon: '🌿' },
+    { id: 'hero', name: 'Api & Bayangan', icon: '🔥' }
   ];
 
   function A(id, name, group, kind, arch, c) {
@@ -38,126 +38,65 @@
   }
 
   var ANIMALS = [
-    /* ---------- MAMALIA (3 fase) ---------- */
-    A('kucing', 'Kucing', 'mamalia', 'land', 'mamalia', ['#F2B05E', '#FFE9C9', '#B97A2E', '#FFF6E8', '#F6A6A6', '#E58F8F', 'cat', 'curl', 'stripes']),
-    A('kelinci', 'Kelinci', 'mamalia', 'land', 'mamalia', ['#F6EDE6', '#FFFFFF', '#D9BCAA', '#FFFFFF', '#F3A8B4', '#F3A8B4', 'rabbit', 'puff']),
-    A('beruang', 'Beruang', 'mamalia', 'land', 'mamalia', ['#B98762', '#EBCDB0', '#7A5436', '#F5E3D1', '#E79191', '#7A5436', 'round', 'puff']),
-    A('rusa', 'Rusa', 'mamalia', 'land', 'mamalia', ['#D9A066', '#FFF1DE', '#8A5E33', '#FFF7EC', '#F2A7A0', '#8A5E33', 'catSmall', 'long', 'spots', ['antler']]),
-    A('singa', 'Singa', 'mamalia', 'land', 'mamalia', ['#E8A94E', '#FFE3B0', '#A86E1F', '#FFF3DC', '#F2A7A0', '#8A5E22', 'round', 'long', 'none', ['mane']]),
-    A('harimau', 'Harimau', 'mamalia', 'land', 'mamalia', ['#F08C3A', '#FFD3A8', '#A8571C', '#FFF1DF', '#F6A6A6', '#7A3F14', 'cat', 'long', 'stripes']),
-    A('gajah', 'Gajah', 'mamalia', 'land', 'mamalia', ['#9AA7B5', '#D6DDE6', '#5F6B78', '#E8EDF3', '#E7A3A3', '#5F6B78', 'floppy', 'thin', 'none', ['trunk', 'tusks']]),
-    A('kuda', 'Kuda', 'mamalia', 'land', 'mamalia', ['#B07B4F', '#E3BC93', '#6E4628', '#F5E4CF', '#E7A3A3', '#4E3220', 'nubs', 'long', 'none', ['mane']]),
-    A('sapi', 'Sapi', 'mamalia', 'land', 'mamalia', ['#F3EFE6', '#FFFFFF', '#B9AFA0', '#FFFFFF', '#F2A7A0', '#8A8274', 'floppy', 'thin', 'patches', ['horns']]),
-    A('kambing', 'Kambing', 'mamalia', 'land', 'mamalia', ['#ECE6D8', '#FFFFFF', '#A99F8C', '#FFFFFF', '#F2A7A0', '#8A8274', 'floppy', 'puff', 'none', ['horns', 'goatee']]),
-    A('jerapah', 'Jerapah', 'mamalia', 'land', 'mamalia', ['#F2C14E', '#FFE39A', '#B07C1F', '#FFF4D8', '#F2A7A0', '#8A6A1E', 'nubs', 'long', 'patches', ['ossicones']]),
-    A('panda', 'Panda', 'mamalia', 'land', 'mamalia', ['#FFFFFF', '#F4F4F0', '#2E3238', '#FFFFFF', '#F3B1B1', '#2E3238', 'round', 'puff', 'none', ['eyepatch']]),
-    A('koala', 'Koala', 'mamalia', 'land', 'mamalia', ['#A9B7C1', '#E3E9EE', '#6B7883', '#F2F5F7', '#E7A3A3', '#4E5862', 'roundBig', 'none', 'none']),
-    A('monyet', 'Monyet', 'mamalia', 'land', 'mamalia', ['#C08A5A', '#F0D3B4', '#7A4F2B', '#FFF0DE', '#F2A7A0', '#7A4F2B', 'round', 'curl', 'none']),
-    A('serigala', 'Serigala', 'mamalia', 'land', 'mamalia', ['#8E9AA6', '#D3DAE1', '#535E69', '#EDF1F4', '#E7A3A3', '#3E4750', 'cat', 'fluff', 'none']),
-    A('rubah', 'Rubah', 'mamalia', 'land', 'mamalia', ['#E8743B', '#FFD4B8', '#9B3F17', '#FFF3E8', '#F6A6A6', '#5E2A10', 'catBig', 'fluff', 'none']),
-    A('tupai', 'Tupai', 'mamalia', 'land', 'mamalia', ['#C97B45', '#F2C7A4', '#7E4420', '#FFF0E0', '#F2A7A0', '#7E4420', 'catSmall', 'fluffBig', 'none']),
-    A('domba', 'Domba', 'mamalia', 'land', 'mamalia', ['#F5F0E6', '#FFFFFF', '#C9BFAE', '#FFFFFF', '#F3B1B1', '#8A8274', 'floppy', 'puff', 'none', ['wool']]),
-    A('kelelawar', 'Kelelawar', 'mamalia', 'land', 'mamalia', ['#6B5E80', '#A99BC4', '#3D3350', '#C9BEE0', '#C9A7D6', '#3D3350', 'catSmall', 'none', 'none', ['batwings']]),
-    A('musang', 'Musang', 'mamalia', 'land', 'mamalia', ['#A87A4B', '#E6C6A3', '#6B4626', '#F6E6D4', '#F2A7A0', '#4E3220', 'round', 'long', 'stripes']),
-    A('tapir', 'Tapir', 'mamalia', 'land', 'mamalia', ['#6F6A69', '#E7E4E2', '#3F3B3A', '#F5F3F2', '#E7A3A3', '#3F3B3A', 'round', 'puff', 'none']),
+    /* ---------- NAGA & DINO (13) ---------- */
+    A('aquadrake', 'Aquadrake', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('dracoflare', 'Dracoflare', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('drakory', 'Drakory', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('floradrake', 'Floradrake', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('spinosaur', 'Spinosaur', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('brontor', 'Brontor', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('tyranox', 'Tyranox', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('pteravolt', 'Pteravolt', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('ankylord', 'Ankylord', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('tricerion', 'Tricerion', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('stegosauron', 'Stegosauron', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('voltraptor', 'Voltraptor', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('veloclaw', 'Veloclaw', 'naga', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
 
-    /* ---------- UNGGAS (ovipar, 4 fase) ---------- */
-    A('burung', 'Burung Kecil', 'unggas', 'bird', 'ovipar', ['#5BB8E8', '#D6F0FF', '#2A7FB5', '#F3FBFF', '#F6A6A6', '#F2A93B', 'none', 'feather', 'none', ['crest']]),
-    A('ayam', 'Ayam', 'unggas', 'bird', 'ovipar', ['#E8C45C', '#FFF0C2', '#B08A2A', '#FFF8E2', '#F6A6A6', '#F2A93B', 'none', 'feather', 'none', ['comb']]),
-    A('bebek', 'Bebek', 'unggas', 'bird', 'ovipar', ['#F5D04A', '#FFF0B8', '#B8922A', '#FFF8DE', '#F6A6A6', '#F08A2E', 'none', 'feather', 'none']),
-    A('angsa', 'Angsa', 'unggas', 'bird', 'ovipar', ['#FBFAF5', '#FFFFFF', '#CFC9BC', '#FFFFFF', '#F6B0B0', '#F08A2E', 'none', 'feather', 'none']),
-    A('merpati', 'Merpati', 'unggas', 'bird', 'ovipar', ['#8FA3B5', '#D9E4EC', '#5B6C7C', '#EDF3F8', '#E7A3A3', '#5B6C7C', 'none', 'feather', 'none']),
-    A('elang', 'Elang', 'unggas', 'bird', 'ovipar', ['#8A6A45', '#D9B88C', '#5A4126', '#EBD7BC', '#E7A3A3', '#F2B93B', 'none', 'feather', 'none', ['crest']]),
-    A('burung_hantu', 'Burung Hantu', 'unggas', 'bird', 'ovipar', ['#B58B5B', '#EBD3B0', '#77552F', '#F6E7D2', '#E7A3A3', '#77552F', 'tufts', 'none', 'none', ['bigeyes']]),
-    A('merak', 'Merak', 'unggas', 'bird', 'ovipar', ['#2F8FD0', '#8FD3F5', '#1B5F91', '#DDF3FF', '#F6A6A6', '#F2A93B', 'none', 'peacock', 'none', ['crest']]),
-    A('kakak_tua', 'Kakatua', 'unggas', 'bird', 'ovipar', ['#3FC06B', '#A9EBC0', '#1F7A44', '#E4FBEC', '#F6A6A6', '#4E4E52', 'none', 'feather', 'none']),
-    A('penguin', 'Penguin', 'unggas', 'bird', 'ovipar', ['#2B3440', '#4E5D6E', '#161C24', '#FAFAFA', '#F2B1B1', '#F2A93B', 'none', 'none', 'none']),
-    A('gagak', 'Gagak', 'unggas', 'bird', 'ovipar', ['#2E3238', '#565D66', '#15181C', '#3E444C', '#8A6A6A', '#15181C', 'none', 'feather', 'none']),
-    A('kenari', 'Kenari', 'unggas', 'bird', 'ovipar', ['#F5C63C', '#FFE999', '#BE8E16', '#FFF6D4', '#F6A6A6', '#F08A8A', 'none', 'feather', 'none']),
-    A('pelikan', 'Pelikan', 'unggas', 'bird', 'ovipar', ['#F0EDE4', '#FFFFFF', '#BFB9A8', '#FFFFFF', '#F6B0B0', '#F2A93B', 'none', 'feather', 'none', ['pouch']]),
+    /* ---------- LAUT & ES (10) ---------- */
+    A('volturtle', 'Volturtle', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('coraluna', 'Coraluna', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('aquashade', 'Aquashade', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('aquabloom', 'Aquabloom', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('aquafina', 'Aquafina', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('shellion', 'Shellion', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('aquarion', 'Aquarion', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('glacibear', 'Glacibear', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('frostfang', 'Frostfang', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('moonveil', 'Moonveil', 'laut', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
 
-    /* ---------- IKAN & LAUT ---------- */
-    A('ikan', 'Ikan Kecil', 'ikan', 'fish', 'ovipar', ['#5ED3B2', '#D9FBF0', '#248F74', '#EFFFFA', '#F6A6A6', '#248F74', 'none', 'fin', 'none']),
-    A('hiu', 'Hiu', 'ikan', 'fish', 'ovipar', ['#7E97AB', '#CDDCE8', '#4A5F71', '#EAF2F8', '#E7A3A3', '#4A5F71', 'none', 'shark', 'none', ['sharkfin']]),
-    A('lumba_lumba', 'Lumba-lumba', 'ikan', 'fish', 'mamalia', ['#7FB2D9', '#D3ECFF', '#3F75A3', '#EFF8FF', '#F2A7A0', '#3F75A3', 'none', 'dolphin', 'none']),
-    A('paus', 'Paus', 'ikan', 'fish', 'mamalia', ['#4F7FA8', '#A9CEEA', '#2C567A', '#E6F3FC', '#E7A3A3', '#2C567A', 'none', 'whale', 'none', ['blowhole']]),
-    A('gurita', 'Gurita', 'ikan', 'fish', 'ovipar', ['#C86A9A', '#F3C2DA', '#8A3A66', '#FBE6F0', '#F6A6C1', '#8A3A66', 'none', 'tentacle', 'none']),
-    A('kepiting', 'Kepiting', 'ikan', 'crab', 'ovipar', ['#E4574C', '#FFB3AC', '#9E2F27', '#FFE0DC', '#F6B0AC', '#9E2F27', 'none', 'none', 'none', ['claws']]),
-    A('kura_kura', 'Kura-kura', 'ikan', 'land', 'ovipar', ['#7DA35E', '#C9E3AE', '#4E6E36', '#F0F8E4', '#E7B0A3', '#4E6E36', 'none', 'stub', 'none', ['shell']]),
-    A('penyu', 'Penyu', 'ikan', 'fish', 'ovipar', ['#4F9C8A', '#B4E0D4', '#2C6355', '#E8F8F4', '#E7B0A3', '#2C6355', 'none', 'fin', 'none', ['shell']]),
-    A('anjing_laut', 'Anjing Laut', 'ikan', 'fish', 'mamalia', ['#8B6B4E', '#E9CDB0', '#553F2C', '#F7ECDF', '#E7A3A3', '#553F2C', 'none', 'flipper', 'none']),
+    /* ---------- LANGIT (6) ---------- */
+    A('nightwing', 'Nightwing', 'langit', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('stormhawk', 'Stormhawk', 'langit', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('petalwing', 'Petalwing', 'langit', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('voltiger', 'Voltiger', 'langit', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('pyronix', 'Pyronix', 'langit', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('terradon', 'Terradon', 'langit', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
 
-    /* ---------- REPTIL & AMFIBI ---------- */
-    A('kadal', 'Kadal', 'reptil', 'land', 'ovipar', ['#6FB04C', '#C6E6AD', '#3F7228', '#EFF8E2', '#E7B0A3', '#3F7228', 'none', 'long', 'none']),
-    A('tokek', 'Tokek', 'reptil', 'land', 'ovipar', ['#9DBF6E', '#DAEBBE', '#5E7F3A', '#F4FAE8', '#E7B0A3', '#5E7F3A', 'none', 'long', 'spots']),
-    A('buaya', 'Buaya', 'reptil', 'land', 'ovipar', ['#5E8C4A', '#B4D49E', '#33552A', '#EDF7E4', '#D9A38F', '#33552A', 'none', 'long', 'scales', ['snout']]),
-    A('katak', 'Katak', 'reptil', 'frog', 'ovipar', ['#63B85B', '#C4EBB7', '#35752F', '#EFFAEA', '#F6A6A6', '#35752F', 'none', 'none', 'spots']),
-    A('salamander', 'Salamander', 'reptil', 'land', 'ovipar', ['#E08A4E', '#FFD6AE', '#9B521F', '#FFF0DF', '#F2A7A0', '#9B521F', 'none', 'long', 'stripes']),
-    A('ular', 'Ular', 'reptil', 'snake', 'ovipar', ['#8DC45F', '#D2EDB4', '#4F7A2A', '#F2FAE6', '#E7B0A3', '#C8413A', 'none', 'none', 'stripes']),
+    /* ---------- RIMBA (11) ---------- */
+    A('crystalhorn', 'Crystalhorn', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('crystaldeer', 'Crystaldeer', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('emberpanda', 'Emberpanda', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('mochifluff', 'Mochifluff', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('koalune', 'Koalune', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('pandory', 'Pandory', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('zebralis', 'Zebralis', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('giraffon', 'Giraffon', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('elephor', 'Elephor', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('tigrox', 'Tigrox', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('lunabelle', 'Lunabelle', 'rimba', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
 
-    /* ---------- SERANGGA (metamorfosis: telur → ulat → dewasa) ---------- */
-    A('kupu_kupu', 'Kupu-kupu', 'serangga', 'bug', 'metamorfosis', ['#E27BC2', '#FFD1F0', '#9A3C80', '#FFF0FA', '#F6A6C1', '#9A3C80', 'none', 'none', 'none', ['butterfly']]),
-    A('lebah', 'Lebah', 'serangga', 'bug', 'metamorfosis', ['#F5C63C', '#FFE899', '#A37811', '#FFF6D4', '#F6A6A6', '#2E3238', 'none', 'none', 'beestripes', ['beewings']]),
-    A('semut', 'Semut', 'serangga', 'bug', 'metamorfosis', ['#8A4B2E', '#C98A64', '#522A17', '#D9A98A', '#D9A38F', '#522A17', 'antenna', 'none', 'none', ['ant']]),
-    A('kepik', 'Kepik', 'serangga', 'bug', 'metamorfosis', ['#E4574C', '#FFB3AC', '#8E241D', '#FFE0DC', '#F6B0AC', '#2E3238', 'antenna', 'none', 'dots', ['beetle']]),
-    A('capung', 'Capung', 'serangga', 'bug', 'metamorfosis', ['#4FC3C7', '#B9F1F3', '#22797C', '#E9FBFC', '#F6B0C1', '#22797C', 'antenna', 'none', 'none', ['dragonfly']]),
-    A('kumbang', 'Kumbang', 'serangga', 'bug', 'metamorfosis', ['#3E5C9A', '#93B2E8', '#1F315F', '#DCE7FB', '#A9B7D9', '#1F315F', 'antenna', 'none', 'none', ['beetle']]),
-    A('belalang', 'Belalang', 'serangga', 'bug', 'metamorfosis', ['#7CB342', '#C9E8A0', '#456F20', '#EFFAE0', '#E7B0A3', '#456F20', 'antenna', 'none', 'none', ['hopper']]),
-    A('jangkrik', 'Jangkrik', 'serangga', 'bug', 'metamorfosis', ['#8A6A3C', '#D6B98A', '#4E3A1E', '#EFE0C6', '#E7B0A3', '#4E3A1E', 'longantenna', 'none', 'none', ['hopper']]),
-
-    /* ---------- PAHLAWAN (25) — hero yang disukai anak laki-laki ---------- */
-    A('kucing_super', 'Kucing Superhero', 'hero', 'land', 'mamalia', ['#F2B05E', '#FFE9C9', '#B97A2E', '#FFF6E8', '#F6A6A6', '#E4574C', 'cat', 'curl', 'none', ['cape', 'mask']]),
-    A('anjing_ksatria', 'Anjing Ksatria', 'hero', 'land', 'mamalia', ['#9AA7B5', '#E3EAF0', '#5F6B78', '#F4F8FB', '#E7A3A3', '#3B6FD4', 'floppy', 'puff', 'none', ['cape']]),
-    A('kelinci_ninja', 'Kelinci Ninja', 'hero', 'land', 'mamalia', ['#3E4A59', '#8FA0B3', '#1F2733', '#CBD6E2', '#F2A7B0', '#2E3238', 'rabbit', 'puff', 'none', ['mask']]),
-    A('beruang_kapten', 'Beruang Kapten', 'hero', 'land', 'mamalia', ['#B98762', '#EBCDB0', '#7A5436', '#F5E3D1', '#E79191', '#2E5DA8', 'round', 'puff', 'none', ['cape']]),
-    A('singa_panglima', 'Singa Panglima', 'hero', 'land', 'mamalia', ['#E8A94E', '#FFE3B0', '#A86E1F', '#FFF3DC', '#F2A7A0', '#C8413A', 'round', 'long', 'none', ['mane', 'cape']]),
-    A('harimau_petarung', 'Harimau Petarung', 'hero', 'land', 'mamalia', ['#F08C3A', '#FFD3A8', '#A8571C', '#FFF1DF', '#F6A6A6', '#2E3238', 'cat', 'long', 'stripes', ['mask']]),
-    A('serigala_ninja', 'Serigala Ninja', 'hero', 'land', 'mamalia', ['#8E9AA6', '#D3DAE1', '#535E69', '#EDF1F4', '#E7A3A3', '#2E3238', 'cat', 'fluff', 'none', ['mask']]),
-    A('rubah_detektif', 'Rubah Detektif', 'hero', 'land', 'mamalia', ['#E8743B', '#FFD4B8', '#9B3F17', '#FFF3E8', '#F6A6A6', '#5E2A10', 'catBig', 'fluff', 'none', ['mask']]),
-    A('tikus_robot', 'Tikus Robot', 'hero', 'land', 'mamalia', ['#B9C4D0', '#EAF0F6', '#6C7885', '#F2F6FA', '#F2A7B0', '#3B82C4', 'round', 'thin', 'none', ['robot']]),
-    A('gajah_panglima', 'Gajah Panglima', 'hero', 'land', 'mamalia', ['#9AA7B5', '#D6DDE6', '#5F6B78', '#E8EDF3', '#E7A3A3', '#C8413A', 'floppy', 'thin', 'none', ['trunk', 'tusks', 'cape']]),
-    A('kuda_ksatria', 'Kuda Ksatria', 'hero', 'land', 'mamalia', ['#B07B4F', '#E3BC93', '#6E4628', '#F5E4CF', '#E7A3A3', '#E4574C', 'nubs', 'long', 'none', ['mane', 'cape']]),
-    A('elang_super', 'Elang Superhero', 'hero', 'bird', 'ovipar', ['#8A6A45', '#D9B88C', '#5A4126', '#EBD7BC', '#E7A3A3', '#E4574C', 'none', 'feather', 'none', ['crest', 'cape', 'mask']]),
-    A('kakatua_bajak', 'Kakatua Bajak Laut', 'hero', 'bird', 'ovipar', ['#3FC06B', '#A9EBC0', '#1F7A44', '#E4FBEC', '#F6A6A6', '#F2B93B', 'none', 'feather', 'none', ['eyepatch', 'crest']]),
-    A('boh_detektif', 'Burung Hantu Detektif', 'hero', 'bird', 'ovipar', ['#B58B5B', '#EBD3B0', '#77552F', '#F6E7D2', '#E7A3A3', '#3B82C4', 'tufts', 'none', 'none', ['bigeyes', 'cape']]),
-    A('penguin_agen', 'Penguin Agen', 'hero', 'bird', 'ovipar', ['#2B3440', '#4E5D6E', '#161C24', '#FAFAFA', '#F2B1B1', '#E4574C', 'none', 'none', 'none', ['mask', 'cape']]),
-    A('hiu_penjaga', 'Hiu Penjaga', 'hero', 'fish', 'ovipar', ['#7E97AB', '#CDDCE8', '#4A5F71', '#EAF2F8', '#E7A3A3', '#E4574C', 'none', 'shark', 'none', ['sharkfin']]),
-    A('lumba_pahlawan', 'Lumba-lumba Pahlawan', 'hero', 'fish', 'mamalia', ['#7FB2D9', '#D3ECFF', '#3F75A3', '#EFF8FF', '#F2A7A0', '#E4574C', 'none', 'dolphin', 'none']),
-    A('paus_raksasa', 'Paus Raksasa', 'hero', 'fish', 'mamalia', ['#4F7FA8', '#A9CEEA', '#2C567A', '#E6F3FC', '#E7A3A3', '#2C567A', 'none', 'whale', 'none', ['blowhole']]),
-    A('kura_ninja', 'Kura-kura Ninja', 'hero', 'land', 'ovipar', ['#5E8C4A', '#C9E3AE', '#33552A', '#F0F8E4', '#E7B0A3', '#2E3238', 'none', 'stub', 'none', ['shell', 'mask']]),
-    A('buaya_panglima', 'Buaya Panglima', 'hero', 'land', 'ovipar', ['#5E8C4A', '#B4D49E', '#33552A', '#EDF7E4', '#D9A38F', '#C8413A', 'none', 'long', 'scales', ['snout', 'cape']]),
-    A('katak_petarung', 'Katak Petarung', 'hero', 'frog', 'ovipar', ['#63B85B', '#C4EBB7', '#35752F', '#EFFAEA', '#F6A6A6', '#2E3238', 'none', 'none', 'spots', ['mask']]),
-    A('ular_panglima', 'Ular Panglima', 'hero', 'snake', 'ovipar', ['#8DC45F', '#D2EDB4', '#4F7A2A', '#F2FAE6', '#E7B0A3', '#C8413A', 'none', 'none', 'stripes']),
-    A('kumbang_robot', 'Kumbang Robot', 'hero', 'bug', 'metamorfosis', ['#3E5C9A', '#93B2E8', '#1F315F', '#DCE7FB', '#A9B7D9', '#F2B93B', 'antenna', 'none', 'none', ['beetle']]),
-    A('lebah_pasukan', 'Lebah Pasukan', 'hero', 'bug', 'metamorfosis', ['#F5C63C', '#FFE899', '#A37811', '#FFF6D4', '#F6A6A6', '#2E3238', 'none', 'none', 'beestripes', ['beewings']]),
-    A('jerapah_penjaga', 'Jerapah Penjaga', 'hero', 'land', 'mamalia', ['#F2C14E', '#FFE39A', '#B07C1F', '#FFF4D8', '#F2A7A0', '#3B6FD4', 'nubs', 'long', 'patches', ['ossicones', 'cape']]),
-
-    /* ---------- PUTRI & PERI (25) — tokoh yang disukai anak perempuan ---------- */
-    A('kelinci_putri', 'Kelinci Putri', 'tokoh', 'land', 'mamalia', ['#F9C6D8', '#FFF0F6', '#D98CA8', '#FFFFFF', '#F78FB3', '#F2B93B', 'rabbit', 'puff', 'none', ['tiara', 'gem']]),
-    A('kucing_peri', 'Kucing Peri', 'tokoh', 'land', 'mamalia', ['#C9A7E8', '#EBDDFB', '#8E66B8', '#F8F1FF', '#F79BC0', '#F2B93B', 'cat', 'curl', 'none', ['bow', 'gem']]),
-    A('kucing_balerina', 'Kucing Balerina', 'tokoh', 'land', 'mamalia', ['#FFFFFF', '#FFF6FA', '#D9C7D3', '#FFF8FC', '#F78FB3', '#F58AB4', 'catSmall', 'curl', 'none', ['bow']]),
-    A('kuda_unicorn', 'Kuda Unicorn', 'tokoh', 'land', 'mamalia', ['#FFFFFF', '#F3ECFF', '#B9A7D9', '#FFF8FF', '#F79BC0', '#F58AB4', 'nubs', 'long', 'none', ['mane', 'unicorn', 'gem']]),
-    A('rusa_putri', 'Rusa Putri', 'tokoh', 'land', 'mamalia', ['#D9A066', '#FFF1DE', '#8A5E33', '#FFF7EC', '#F2A7A0', '#F2B93B', 'catSmall', 'long', 'spots', ['antler', 'flower']]),
-    A('beruang_putri', 'Beruang Putri', 'tokoh', 'land', 'mamalia', ['#E8A7C0', '#FFDCEA', '#B36A85', '#FFF0F6', '#F78FB3', '#F2B93B', 'round', 'puff', 'none', ['tiara']]),
-    A('panda_penari', 'Panda Penari', 'tokoh', 'land', 'mamalia', ['#FFFFFF', '#F4F4F0', '#2E3238', '#FFFFFF', '#F3B1B1', '#F58AB4', 'round', 'puff', 'none', ['eyepatch', 'bow']]),
-    A('rubah_bintang', 'Rubah Bintang', 'tokoh', 'land', 'mamalia', ['#F0A9C8', '#FFDCEB', '#B65F85', '#FFF4FA', '#F79BC0', '#8E66B8', 'catBig', 'fluff', 'none', ['gem', 'flower']]),
-    A('tupai_peri', 'Tupai Peri', 'tokoh', 'land', 'mamalia', ['#D9A7E8', '#F4E1FB', '#8E5FB5', '#FBF2FF', '#F79BC0', '#F2B93B', 'catSmall', 'fluffBig', 'none', ['bow']]),
-    A('domba_putri', 'Domba Putri', 'tokoh', 'land', 'mamalia', ['#F5F0E6', '#FFFFFF', '#C9BFAE', '#FFFFFF', '#F3B1B1', '#F58AB4', 'floppy', 'puff', 'none', ['wool', 'tiara']]),
-    A('monyet_pelangi', 'Monyet Pelangi', 'tokoh', 'land', 'mamalia', ['#E8B98A', '#FFE4CC', '#A9703E', '#FFF3E6', '#F79BC0', '#7BC9E8', 'round', 'curl', 'none', ['bow']]),
-    A('lumba_duyung', 'Lumba-lumba Duyung', 'tokoh', 'fish', 'mamalia', ['#8FD3E8', '#D8F4FD', '#3F8FB0', '#EFFBFF', '#F79BC0', '#F2B93B', 'none', 'dolphin', 'none']),
-    A('gurita_peri', 'Gurita Peri', 'tokoh', 'fish', 'ovipar', ['#D98AC2', '#FFD0EC', '#9A3C80', '#FDE8F6', '#F79BC0', '#F2B93B', 'none', 'tentacle', 'none']),
-    A('kepiting_putri', 'Kepiting Putri', 'tokoh', 'crab', 'ovipar', ['#F27C95', '#FFC2CF', '#A83C55', '#FFE6EB', '#FFA3B3', '#F2B93B', 'none', 'none', 'none', ['claws']]),
-    A('kura_putri', 'Kura-kura Putri', 'tokoh', 'land', 'ovipar', ['#8FBF7A', '#D3EDBF', '#4E7A3A', '#F4FBEA', '#F7A9B8', '#F58AB4', 'none', 'stub', 'none', ['shell', 'flower']]),
-    A('penyu_putri', 'Penyu Putri', 'tokoh', 'fish', 'ovipar', ['#5FBFA8', '#C2F0E3', '#2C7A68', '#ECFCF8', '#F7A9B8', '#F58AB4', 'none', 'fin', 'none', ['shell']]),
-    A('angsa_balerina', 'Angsa Balerina', 'tokoh', 'bird', 'ovipar', ['#FBFAF5', '#FFFFFF', '#CFC9BC', '#FFFFFF', '#F7A9B8', '#F08A9E', 'none', 'feather', 'none', ['bow', 'gem']]),
-    A('kenari_penyanyi', 'Kenari Penyanyi', 'tokoh', 'bird', 'ovipar', ['#F7D46A', '#FFF0A8', '#C09A2A', '#FFFADF', '#F7A9B8', '#F58AB4', 'none', 'feather', 'none', ['bow']]),
-    A('merak_putri', 'Merak Putri', 'tokoh', 'bird', 'ovipar', ['#3FA9E0', '#9FDCF8', '#1B5F91', '#E0F4FF', '#F7A9B8', '#F2B93B', 'none', 'peacock', 'none', ['crest', 'tiara']]),
-    A('kakatua_putri', 'Kakatua Putri', 'tokoh', 'bird', 'ovipar', ['#F78FB3', '#FFD3E2', '#B34E75', '#FFF0F6', '#F79BC0', '#F2B93B', 'none', 'feather', 'none', ['tiara']]),
-    A('kupu_peri', 'Kupu-kupu Peri', 'tokoh', 'bug', 'metamorfosis', ['#F58AB4', '#FFD6E8', '#B34E75', '#FFF0F8', '#F7A9B8', '#8E66B8', 'none', 'none', 'none', ['butterfly']]),
-    A('lebah_peri', 'Lebah Peri', 'tokoh', 'bug', 'metamorfosis', ['#F7D46A', '#FFEFA8', '#B38A16', '#FFF8DC', '#F79BC0', '#F58AB4', 'none', 'none', 'beestripes', ['beewings']]),
-    A('capung_peri', 'Capung Peri', 'tokoh', 'bug', 'metamorfosis', ['#7BC9E8', '#D3F1FB', '#3B8FB0', '#EFFBFF', '#F79BC0', '#8E66B8', 'antenna', 'none', 'none', ['dragonfly']]),
-    A('kepik_bintang', 'Kepik Bintang', 'tokoh', 'bug', 'metamorfosis', ['#E4574C', '#FFB3AC', '#8E241D', '#FFE0DC', '#F6B0AC', '#F2B93B', 'antenna', 'none', 'dots', ['beetle']]),
-    A('jerapah_bunga', 'Jerapah Bunga', 'tokoh', 'land', 'mamalia', ['#F7C95C', '#FFE6A8', '#B07C1F', '#FFF6DC', '#F79BC0', '#F58AB4', 'nubs', 'long', 'patches', ['ossicones', 'flower']])
+    /* ---------- API & BAYANGAN (10) ---------- */
+    A('leonaris', 'Leonaris', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('shadowmaw', 'Shadowmaw', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('thunderwolf', 'Thunderwolf', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('ironclaw', 'Ironclaw', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('duneblade', 'Duneblade', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('magmutt', 'Magmutt', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('flarefox', 'Flarefox', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('shadowlynx', 'Shadowlynx', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('venomfang', 'Venomfang', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
+    A('starwhisk', 'Starwhisk', 'hero', 'land', 'ovipar', ['#F2A33C', '#FFE0B8', '#9A4A1B', '#FFF3DE', '#F6A6A6', '#D9412E', 'round', 'long', 'none']),
   ];
 
   var BY_ID = {};
@@ -815,9 +754,36 @@
     return s;
   }
 
+  /* ---------- override aset SVG dari luar (mis. hasil AI) ----------
+     Bentuk: { animalId: { egg:'<svg…>', baby:'…', teen:'…', adult:'…' } } atau langsung id fase
+     ('telur','bayi','remaja','dewasa','ulat'). Fase yang kosong tetap memakai generator prosedural. */
+  var ART = {};
+  function setArt(map) {
+    Object.keys(map || {}).forEach(function (id) {
+      var m = map[id]; if (!m) return;
+      var out = {};
+      Object.keys(m).forEach(function (k) {
+        var keys = k === 'egg' ? ['telur'] : k === 'baby' ? ['bayi', 'ulat'] : k === 'teen' ? ['remaja'] : k === 'adult' ? ['dewasa'] : [k];
+        keys.forEach(function (kk) { if (m[k]) out[kk] = m[k]; });
+      });
+      if (Object.keys(out).length) ART[id] = out;
+    });
+  }
+  function artFor(animalId, xp) {
+    var a = animal(animalId), ph = phaseOf(a.id, xp || 0);
+    return (ART[a.id] && ART[a.id][ph.id]) || '';
+  }
+
+  function artFile(animalId, xp) {
+    var v = artFor(animalId, xp);
+    return (v && v.charAt(0) !== '<') ? v : '';
+  }
+
   function svg(animalId, xp) {
     var a = animal(animalId);
     var ph = phaseOf(a.id, xp || 0);
+    var ov = ART[a.id] && ART[a.id][ph.id];
+    if (ov) return ov.charAt(0) === '<' ? ov : '<img class="pet-img" src="' + ov + '" alt="" draggable="false">';
     if (ph.id === 'telur') return svgTelur(a, xp || 0);
     if (ph.id === 'ulat') return svgUlat(a);
     var stage = ph.id === 'bayi' ? 0 : (ph.id === 'remaja' ? 1 : 2);
@@ -841,6 +807,10 @@
     phaseIndex: phaseIndex,
     phaseInfo: phaseInfo,
     hint: function (phaseId) { return HINTS[phaseId] || HINTS.bayi; },
+    setArt: setArt,
+    artFor: artFor,
+    artFile: artFile,
     svg: svg
   };
+  if (window.TD_PET_ART) setArt(window.TD_PET_ART);
 })();

@@ -78,8 +78,12 @@
     coinHook: null, farmHook: null, progHook: null, onClose: null };
 
   function petSvgUrl(animalId, xp) {
-    try { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(window.TD_PET.svg(animalId, xp || 0)); }
-    catch (e) { return ''; }
+    try {
+      /* karakter beraset HD punya file WebP sendiri; karakter lama/fallback pakai SVG inline */
+      var f = window.TD_PET.artFile && window.TD_PET.artFile(animalId, xp || 0);
+      if (f) return f;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(window.TD_PET.svg(animalId, xp || 0));
+    } catch (e) { return ''; }
   }
   function loadPetImage(cb) {
     var img = new Image();

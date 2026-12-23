@@ -8,7 +8,7 @@ if (fs.existsSync(www)) fs.rmSync(www, { recursive: true, force: true });
 fs.mkdirSync(www, { recursive: true });
 
 const ALLOWED_DIRS = new Set(['css', 'data', 'js', 'audio', 'images', 'vendor']);
-const ALLOWED_EXTS = new Set(['.html', '.json', '.svg', '.png', '.jpg', '.jpeg', '.mp3', '.ico', '.webmanifest', '.webmanifest.json']);
+const ALLOWED_EXTS = new Set(['.html', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.mp3', '.ico', '.webmanifest', '.webmanifest.json']);
 const IGNORE = new Set(['www', 'node_modules', '.git', 'android', 'package.json', 'package-lock.json', 'sync_www.js', 'functions', 'docs', 'tests', 'tools', 'capacitor.config.json', 'firebase.json', 'firebase-web-config.json', 'google-services.json']);
 
 function copyRecursive(src, dest) {
