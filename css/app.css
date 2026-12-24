@@ -304,6 +304,9 @@ a { color: var(--green-d); }
 .info-card small { color: var(--muted); font-size: 12px; }
 .page .btn-block { margin-bottom: 10px; }
 .linkbtn { display: block; margin: 4px auto 0; padding: 8px 10px; border: 0; background: none; color: var(--green); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.danger-zone { border-color: #F3C6C2; background: #FFF7F6; display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+.danger-zone b { color: #8E241D; font-size: 14px; }
+.danger-zone small { color: #8A5A55; font-size: 12px; line-height: 1.45; }
 
 /* ---------- modal ---------- */
 .modal-back {

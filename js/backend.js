@@ -16,6 +16,7 @@
     resetPassword: function () {},
     childLogin: function () {},
     logout: function () {},
+    deleteAccount: function () {},
     createChild: function () {},
     removeChild: function () {},
     addTask: function () {},
@@ -323,6 +324,76 @@
     };
 
     backend.logout = function () { stopSubs(); curSession = null; return auth.signOut(); };
+
+    /* hapus seluruh data keluarga (children + indeks users anak, tasks, reports, tokens, family) lalu akun auth ortu */
+    backend.deleteAccount = function (password) {
+      var s = curSession;
+      if (!s || s.role !== 'parent') return Promise.reject(new Error('Hanya orang tua yang bisa menghapus akun.'));
+      var user = auth.currentUser;
+      if (!user) return Promise.reject(new Error('Sesi berakhir. Silakan masuk lagi.'));
+      var pass = String(password || '');
+      if (!pass) return Promise.reject(new Error('Masukkan kata sandi dulu untuk konfirmasi.'));
+      var fid = s.familyId;
+      var cred = firebase.auth.EmailAuthProvider.credential(user.email || '', pass);
+      function delCollection(ref) {
+        return ref.get().then(function (qs) {
+          if (qs.empty) return null;
+          var docs = qs.docs, seq = Promise.resolve();
+          for (var i = 0; i < docs.length; i += 400) {
+            (function (part) {
+              seq = seq.then(function () {
+                var b = db.batch();
+                part.forEach(function (d) { b.delete(d.ref); });
+                return b.commit();
+              });
+            })(docs.slice(i, i + 400));
+          }
+          return seq;
+        });
+      }
+      function delFamily() {
+        var famRef = db.doc('families/' + fid);
+        return delCollection(famRef.collection('reports'))
+          .then(function () { return delCollection(famRef.collection('tokens')); })
+          .then(function () { return delCollection(famRef.collection('tasks')); })
+          .then(function () {
+            return famRef.collection('children').get().then(function (qs) {
+              /* hapus indeks users/{childId} (orang tua berhak) lalu dokumen children */
+              var docs = qs.docs, seq = Promise.resolve();
+              for (var i = 0; i < docs.length; i += 400) {
+                (function (part) {
+                  seq = seq.then(function () {
+                    var b = db.batch();
+                    part.forEach(function (d) { b.delete(db.doc('users/' + d.id)); b.delete(d.ref); });
+                    return b.commit().catch(function () {
+                      /* bila rules menolak sebagian, tetap hapus dokumen children */
+                      var b2 = db.batch();
+                      part.forEach(function (d) { b2.delete(d.ref); });
+                      return b2.commit();
+                    });
+                  });
+                })(docs.slice(i, i + 400));
+              }
+              return seq;
+            });
+          })
+          .then(function () { return famRef.delete().catch(function () { return null; }); });
+      }
+      return user.reauthenticateWithCredential(cred).catch(function (e) {
+        var c = (e && e.code) || '';
+        if (c.indexOf('wrong-password') >= 0 || c.indexOf('invalid-credential') >= 0) throw new Error('Kata sandi salah.');
+        throw new Error(errMsg(e));
+      }).then(function () { return delFamily(); }).then(function () { return user.delete(); }).then(function () {
+        stopSubs(); curSession = null;
+      }).catch(function (e) {
+        var c = (e && e.code) || '';
+        if (c === 'auth/requires-recent-login') {
+          throw new Error('Sesi terlalu lama. Keluar, masuk lagi, lalu ulangi hapus akun.');
+        }
+        if (e && e.message && !c) throw e;
+        throw new Error(errMsg(e));
+      });
+    };
 
     backend.createChild = function (o) {
       var s = curSession;
@@ -676,6 +747,13 @@
     };
     backend.logout = function () {
       state.session = null; persist(); emitAuth(); emit();
+      return Promise.resolve();
+    };
+    backend.deleteAccount = function (password) {
+      if (!String(password || '')) return Promise.reject(new Error('Masukkan kata sandi dulu untuk konfirmasi.'));
+      try { localStorage.removeItem(DEMO_KEY); } catch (e) {}
+      state = fresh();
+      emitAuth(); emit();
       return Promise.resolve();
     };
     backend.createChild = function (o) {

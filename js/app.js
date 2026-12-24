@@ -201,6 +201,40 @@
     });
   }
 
+  function openDeleteAccount() {
+    U.modal(
+      '<div class="confirm-emoji">⚠️</div>' +
+      '<p class="modal-text">Semua data keluarga akan dihapus permanen: <b>profil anak, tugas, laporan, poin, hadiah, token notifikasi</b>, dan akun orang tua ini. Tidak bisa dikembalikan.</p>' +
+      '<p class="modal-text muted">Setelah dihapus, kode anak tidak berlaku lagi. Ketik kata sandi akun untuk konfirmasi.</p>' +
+      '<label class="field">Kata sandi<input id="da-pass" type="password" autocomplete="current-password" placeholder="Kata sandi akun orang tua"></label>' +
+      '<p class="form-err" id="da-err"></p>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" data-close="1" type="button">Batal</button><button class="btn btn-primary danger" id="da-go" type="button">Hapus Permanen</button></div>', {
+      title: 'Hapus Akun?',
+      onOpen: function (card) {
+        var mid = U.modalId ? U.modalId() : 0;
+        var input = card.querySelector('#da-pass');
+        var err = card.querySelector('#da-err');
+        var btn = card.querySelector('#da-go');
+        btn.addEventListener('click', function () {
+          err.textContent = '';
+          var pass = (input.value || '');
+          if (!pass) { err.textContent = 'Masukkan kata sandi dulu ya.'; input.focus(); return; }
+          btn.disabled = true; btn.textContent = 'Menghapus…';
+          B.deleteAccount(pass).then(function () {
+            if (U.modalId && U.modalId() !== mid) return;
+            U.closeModal();
+            view.tab = null; bulkSel = {}; childSel = {};
+            sfx('reject');
+            U.toast('Akun dan semua data sudah dihapus.', 'ok');
+          }).catch(function (e) {
+            btn.disabled = false; btn.textContent = 'Hapus Permanen';
+            err.textContent = (e && e.message) || 'Gagal menghapus akun.';
+          });
+        });
+      }
+    });
+  }
+
   function openForgotPassword() {
     var pre = ($('#pa-email') && $('#pa-email').value || '').trim();
     U.modal(
@@ -1076,6 +1110,8 @@
     h += '</div>';
     if (session.role === 'parent') {
       h += '<div class="card info-card"><b>Mode data</b><small>' + (B.mode === 'firebase' ? 'Firebase (sinkron antar perangkat)' : 'Demo lokal (hanya perangkat ini)') + '</small></div>';
+      h += '<div class="card danger-zone"><b>Hapus akun &amp; semua data</b><small>Menghapus akun orang tua ini beserta profil anak, tugas, laporan, poin, hadiah, dan token notifikasi. Tindakan ini tidak bisa dibatalkan.</small>' +
+        '<button class="btn btn-ghost danger btn-block" data-act="delete-account" type="button">Hapus Akun &amp; Semua Data</button></div>';
     }
     h += '<button class="btn btn-ghost btn-block" data-act="logout">Keluar</button>';
     h += '<a class="btn btn-ghost btn-block" href="privacy.html" target="_blank">Kebijakan Privasi</a>';
@@ -1200,6 +1236,7 @@
     });
     $all('[data-act="go-children"]', v).forEach(function (b) { b.addEventListener('click', function () { sfx('tap'); view.tab = 'children'; render(); window.scrollTo(0, 0); }); });
     $all('[data-act="logout"]', v).forEach(function (b) { b.addEventListener('click', function () { B.logout(); view.tab = null; }); });
+    $all('[data-act="delete-account"]', v).forEach(function (b) { b.addEventListener('click', function () { sfx('tap'); openDeleteAccount(); }); });
     $all('[data-copy]', v).forEach(function (b) {
       b.addEventListener('click', function () { copyText(b.dataset.copy); });
     });
