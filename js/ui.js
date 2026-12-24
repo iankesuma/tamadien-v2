@@ -60,6 +60,7 @@
     root.innerHTML = '<div class="modal-back" data-close="1"><div class="modal-card" role="dialog" aria-modal="true">' +
       (opts.title ? '<div class="modal-head"><h3>' + esc(opts.title) + '</h3><button class="iconbtn" data-close="1" aria-label="Tutup">✕</button></div>' : '') +
       '<div class="modal-body">' + html + '</div></div></div>';
+    if (opts.full) root.querySelector('.modal-back').classList.add('full');
     root._tdOnClose = opts.onClose || null;
     root.querySelector('.modal-back').addEventListener('click', function (e) {
       if (e.target.dataset.close) closeModal();

@@ -180,6 +180,7 @@
         err.textContent = ex.message || String(ex);
       });
     });
+    $('#pa-forgot').addEventListener('click', openForgotPassword);
     $('#ca-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var code = $('#ca-code').value.trim().toUpperCase();
@@ -197,6 +198,40 @@
     });
     $('#ca-code').addEventListener('input', function () {
       this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    });
+  }
+
+  function openForgotPassword() {
+    var pre = ($('#pa-email') && $('#pa-email').value || '').trim();
+    U.modal(
+      '<p class="modal-text">Masukkan email orang tua yang terdaftar. Kami kirim tautan untuk membuat kata sandi baru. Data keluarga, anak, poin, dan hadiah tetap aman.</p>' +
+      '<label class="field">Email<input id="fp-email" type="email" inputmode="email" autocomplete="email" placeholder="nama@email.com" value="' + esc(pre) + '"></label>' +
+      '<p class="form-err" id="fp-err"></p>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" data-close="1" type="button">Tutup</button><button class="btn btn-primary" id="fp-send" type="button">Kirim Tautan</button></div>', {
+      title: 'Lupa Kata Sandi',
+      onOpen: function (card) {
+        var mid = U.modalId ? U.modalId() : 0;
+        var input = card.querySelector('#fp-email');
+        var err = card.querySelector('#fp-err');
+        var btn = card.querySelector('#fp-send');
+        btn.addEventListener('click', function () {
+          var email = (input.value || '').trim();
+          err.textContent = '';
+          if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Tulis email yang benar dulu ya.'; input.focus(); return; }
+          btn.disabled = true; btn.textContent = 'Mengirim…';
+          B.resetPassword(email).then(function () {
+            if (!U.modalId || U.modalId() === mid) {
+              U.modal('<div class="confirm-emoji">📧</div>' +
+                '<p class="modal-text center">Tautan reset kata sandi sudah dikirim ke <b>' + esc(email) + '</b>.</p>' +
+                '<p class="modal-text center muted">Buka email dari Firebase (cek juga folder Spam/Promosi), klik tautannya, lalu buat kata sandi baru. Setelah itu masuk lagi di app.</p>' +
+                '<div class="modal-actions"><button class="btn btn-primary btn-block" data-close="1">Mengerti</button></div>', { title: 'Cek Email Kamu' });
+            }
+          }).catch(function (e) {
+            btn.disabled = false; btn.textContent = 'Kirim Tautan';
+            err.textContent = (e && e.message) || 'Gagal mengirim email reset.';
+          });
+        });
+      }
     });
   }
 
@@ -1498,6 +1533,7 @@
       '</div>';
     U.modal(html, {
       title: 'Tambah anak',
+      full: true,
       onOpen: function (card) {
         card.classList.add('modal-add');
         var modalToken = U.modalId ? U.modalId() : 0;

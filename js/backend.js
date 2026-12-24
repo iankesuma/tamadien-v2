@@ -13,6 +13,7 @@
     subscribe: function () {},
     parentRegister: function () {},
     parentLogin: function () {},
+    resetPassword: function () {},
     childLogin: function () {},
     logout: function () {},
     createChild: function () {},
@@ -294,6 +295,20 @@
 
     backend.parentLogin = function (email, pass) {
       return auth.signInWithEmailAndPassword(email, pass).catch(function (e) { throw new Error(errMsg(e)); });
+    };
+
+    /* kirim email reset kata sandi Firebase (data keluarga tetap utuh karena UID tidak berubah) */
+    backend.resetPassword = function (emailRaw) {
+      var email = String(emailRaw || '').trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return Promise.reject(new Error('Format email belum benar.'));
+      return auth.sendPasswordResetEmail(email).catch(function (e) {
+        var c = (e && e.code) || '';
+        if (c === 'auth/user-not-found' || c === 'auth/invalid-email') {
+          throw new Error('Email tidak terdaftar. Pastikan email yang dipakai saat mendaftar.');
+        }
+        if (c === 'auth/too-many-requests') throw new Error('Terlalu banyak percobaan. Coba lagi beberapa menit lagi.');
+        throw new Error(errMsg(e));
+      });
     };
 
     backend.childLogin = function (codeRaw) {
@@ -644,6 +659,11 @@
       state.session = { role: 'parent', uid: 'demo-parent', familyId: 'demo' };
       persist(); emitAuth(); emit();
       return Promise.resolve();
+    };
+    backend.resetPassword = function (emailRaw) {
+      var email = String(emailRaw || '').trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return Promise.reject(new Error('Format email belum benar.'));
+      return Promise.reject(new Error('Mode Demo tidak memakai kata sandi asli — cukup masuk dengan email & sandi apa pun (min. 6 karakter).'));
     };
     backend.childLogin = function (codeRaw) {
       var code = String(codeRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');

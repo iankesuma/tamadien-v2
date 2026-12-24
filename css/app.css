@@ -303,12 +303,28 @@ a { color: var(--green-d); }
 .info-card b { font-size: 13.5px; }
 .info-card small { color: var(--muted); font-size: 12px; }
 .page .btn-block { margin-bottom: 10px; }
+.linkbtn { display: block; margin: 4px auto 0; padding: 8px 10px; border: 0; background: none; color: var(--green); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: underline; }
 
 /* ---------- modal ---------- */
 .modal-back {
   position: fixed; inset: 0; z-index: 60; background: rgba(15, 35, 28, .45);
   display: flex; align-items: flex-end; justify-content: center; padding: 0;
   animation: fade .18s ease both;
+}
+/* modal layar penuh (Tambah anak): semua ruang dipakai, grid hewan lega & bisa di-scroll */
+.modal-back.full { align-items: stretch; background: var(--card); }
+.modal-back.full .modal-card {
+  max-width: none; width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0;
+  padding: calc(10px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));
+  overflow: hidden; animation: fade .18s ease both;
+}
+.modal-back.full .modal-card.modal-add .modal-body { padding-top: 2px; }
+.modal-back.full #ac-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; min-height: 0; padding: 2px 2px 8px; }
+.modal-back.full #ac-grid .animal-prev { width: 86px; height: 86px; }
+.modal-back.full #ac-grid .animal-name { font-size: 12.5px; }
+@media (min-width: 520px) {
+  .modal-back.full #ac-grid { grid-template-columns: repeat(4, 1fr); }
+  .modal-back.full #ac-grid .animal-prev { width: 104px; height: 104px; }
 }
 .modal-card {
   width: 100%; max-width: 480px; max-height: 88dvh; overflow-y: auto;
