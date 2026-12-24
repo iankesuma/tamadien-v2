@@ -64,10 +64,18 @@
     return !(t.custom && t.by === 'child' && t.byChild && t.byChild !== cid);
   }
   function sortTasks(list) {
+    var rank = (window.TD_TASKS && window.TD_TASKS.RANK) || {};
+    function rankOf(t) {
+      /* urutan kronologis katalog (bangun tidur → tidur) berdasarkan judul; berlaku juga untuk
+         tugas yang sudah tersimpan di keluarga lama yang field `order`-nya masih urutan lama */
+      return Object.prototype.hasOwnProperty.call(rank, t.title)
+        ? rank[t.title]
+        : (1000 + (typeof t.order === 'number' ? t.order : 1e9));
+    }
     return list.slice().sort(function (a, b) {
       var ca = CAT_ORDER[a.category], cb = CAT_ORDER[b.category];
       if (ca !== cb) return (ca == null ? 9 : ca) - (cb == null ? 9 : cb);
-      var oa = typeof a.order === 'number' ? a.order : 1e9, ob = typeof b.order === 'number' ? b.order : 1e9;
+      var oa = rankOf(a), ob = rankOf(b);
       if (oa !== ob) return oa - ob;
       return String(a.title).localeCompare(String(b.title), 'id');
     });
